@@ -4,7 +4,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
   RiArchiveLine, RiCalendarCheckLine, RiChat3Line, RiFileCopy2Line, RiFileList3Line, RiFlightTakeoffLine, RiFolder3Line, RiGroupLine, RiHandCoinLine,
-  RiGlobalLine, RiKanbanView, RiKey2Line, RiLayoutGridLine, RiLineChartLine, RiMoneyRupeeCircleLine, RiShieldCheckLine, RiTeamLine,
+  RiGlobalLine, RiKanbanView, RiKey2Line, RiLayoutGridLine, RiLineChartLine, RiMoneyRupeeCircleLine, RiShieldCheckLine, RiTeamLine, RiTimeLine,
 } from '@remixicon/react';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -37,6 +37,7 @@ const PARTNER_NAV = [
   ] },
   { title: 'People', items: [
     { icon: RiCalendarCheckLine, label: 'Attendance', to: '/attendance', keywords: 'punch present absent late holidays rules office hours' },
+    { icon: RiTimeLine, label: 'Partner Hours', to: '/partner-hours', keywords: 'partners punch in out sessions hours week month who is in' },
     { icon: RiFlightTakeoffLine, label: 'Leave', to: '/leave', keywords: 'time off holiday vacation approve balance' },
     { icon: RiHandCoinLine, label: 'Payroll', to: '/payroll', keywords: 'salary payslip pay run' },
   ] },

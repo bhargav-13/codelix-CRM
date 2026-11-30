@@ -200,7 +200,7 @@ export function DashboardView({ data, subtitle }) {
           </div>
         )}
 
-        {/* Who is in today (hidden when attendance cannot be read) */}
+        {/* Who is in today: only for a partner in charge of attendance (the others are refused it) */}
         <TodayAttendance />
 
         <div className="rg-3">

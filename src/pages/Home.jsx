@@ -13,8 +13,7 @@ import { StatTiles, fmtMoney, fmtDate } from '../components/ui/kit';
 import { Notice } from '../components/hr/parts';
 import {
   attendanceAPI, leaveAPI, payrollAPI, holidaysAPI, correctionsAPI, bankChangesAPI,
-  statusMeta, fmtTime, fmtMinutes, fmtNum, todayIST, fmtDayLong, leaveEarned, monthlyCreditHint,
-} from '../lib/hr';
+  statusMeta, fmtTime, fmtMinutes, fmtNum, todayIST, fmtDayLong, monthlyCreditHint, balanceSummary } from '../lib/hr';
 import { workTasks, isOverdue } from '../lib/work';
 import { CalendarCheck, CalendarDays, CheckCircle2, ClipboardList, Hourglass, Plane, ScanFace, Wallet } from 'lucide-react';
 import './HR.css';
@@ -40,11 +39,11 @@ const greeting = () => {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
 
-// "Earned so far 8 of 12 · Used 1 · Pending 3 · 1 leave is added each month"
+// "December: 0 of 1 paid leave left · Used 1 · … · 1 paid leave a month, not carried over"
 function leaveTileSub(b) {
   if (!b) return undefined;
   const hint = monthlyCreditHint(b);
-  return `Earned so far ${fmtNum(leaveEarned(b))} of ${fmtNum(b.entitled)} · Used ${fmtNum(b.used)} · Pending ${fmtNum(b.pending)}${hint ? ` · ${hint}` : ''}`;
+  return `${balanceSummary(b)}${hint ? ` · ${hint}` : ''}`;
 }
 
 export default function Home() {

@@ -5,10 +5,10 @@ import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { Switch } from '../components/ui/Switch';
 import { Avatar, Chips, Drawer, EmptyPanel, ErrorPanel, RowMenu, SkeletonRows, Toolbar, useToast } from '../components/ui/kit';
 import { employeesDB, auditDB } from '../lib/db';
-import { MODULES, TEMPLATES, normalizePerms, togglePerm, samePerms, matchTemplate, permSummary, accessDB } from '../lib/access';
+import { MODULES, TEMPLATES, normalizePerms, togglePerm, samePerms, matchTemplate, permSummary, accessDB, attendanceManagersOf, nameList } from '../lib/access';
 import { useAuth } from '../contexts/AuthContext';
 import './Access.css';
-import { Trash2, KeyRound, Copy, CheckCheck, ShieldOff, History, Power, RefreshCw, AlertTriangle, SearchX, Users } from 'lucide-react';
+import { Trash2, KeyRound, Copy, CheckCheck, ShieldOff, History, Power, RefreshCw, AlertTriangle, CalendarCheck, SearchX, Users } from 'lucide-react';
 
 const STATES = {
   active: { label: 'Active', tone: 'good' },
@@ -62,7 +62,7 @@ export default function Access() {
   const [secret, setSecret] = useState(null);         // { empId, password, action } — shown once
   const [serviceError, setServiceError] = useState(null); // { empId, text }
   const [copied, setCopied] = useState(false);
-  const [confirm, setConfirm] = useState(null);       // { kind, emp } | { kind: 'admin' | 'requirepw', login, name, next }
+  const [confirm, setConfirm] = useState(null);       // { kind, emp } | { kind: 'admin' | 'attendance' | 'requirepw', login, name, next }
   const [showAudit, setShowAudit] = useState(false);
   const hasData = useRef(false);
   const guard = useRef({});
@@ -99,7 +99,8 @@ export default function Access() {
         };
       }),
       ...logins.filter(l => l.role === 'partner').map(p => ({
-        key: `p:${p.userId}`, kind: 'partner', login: p, name: p.displayName || p.email, role: p.isAccessAdmin ? 'Partner · manages access' : 'Partner', email: p.email || '',
+        key: `p:${p.userId}`, kind: 'partner', login: p, name: p.displayName || p.email, email: p.email || '',
+        role: ['Partner', p.isAccessAdmin && 'manages access', p.isAttendanceManager && 'in charge of attendance'].filter(Boolean).join(' · '),
         state: p.mustChangePassword ? 'reset' : 'active', access: 'Full access',
       })),
     ];
@@ -124,6 +125,7 @@ export default function Access() {
   }, [people, search, filter]);
 
   const sel = people.find(p => p.key === selKey) || null;
+  const inCharge = useMemo(() => attendanceManagersOf(logins), [logins]);
   const myId = me?.id ?? user?.id ?? null;
   const isMe = l => !!l && myId != null && String(l.userId) === String(myId);
   const emp = sel?.emp || null;
@@ -246,6 +248,25 @@ export default function Access() {
     setBusy('');
   }
 
+  // The same pattern for who is in charge of the employees' attendance.
+  async function setAttendanceManager(login, next) {
+    const prev = !!login.isAttendanceManager;
+    const patch = v => setLogins(ls => ls.map(l => (l.userId === login.userId ? { ...l, ...v } : l)));
+    const who = login.displayName || login.email;
+    setBusy('attendance');
+    patch({ isAttendanceManager: next });
+    try {
+      const row = await accessDB.setAttendanceManager(login.userId, next);
+      if (row) patch({ ...row, isAttendanceManager: !!row.isAttendanceManager });
+      toast.success(next ? `${who} is now in charge of attendance` : `${who} is no longer in charge of attendance`);
+      if (isMe(login)) refreshMe?.();                    // my own pages change — re-read who I am
+    } catch (err) {
+      patch({ isAttendanceManager: prev });
+      toast.error(`Could not change who is in charge of attendance: ${err?.message || 'something went wrong'}`, err);
+    }
+    setBusy('');
+  }
+
   async function requirePasswordChange(login, name) {
     setBusy('requirepw');
     try {
@@ -261,6 +282,11 @@ export default function Access() {
     if (!next || isMe(login)) setConfirm({ kind: 'admin', login, next, name: login.displayName || login.email });
     else setAccessAdmin(login, next);
   }
+  // Turning it on is harmless; turning it off is confirmed, because that partner loses the team's attendance.
+  function toggleAttendanceManager(login, next) {
+    if (!next) setConfirm({ kind: 'attendance', login, next, name: login.displayName || login.email });
+    else setAttendanceManager(login, next);
+  }
 
   async function copyPw() {
     try { await navigator.clipboard.writeText(shownSecret.password); setCopied(true); setTimeout(() => setCopied(false), 2000); }
@@ -271,6 +297,7 @@ export default function Access() {
     const { kind, emp: e } = confirm;
     const hadLogin = logins.some(l => l.employeeId === e?.id);
     if (kind === 'admin') setAccessAdmin(confirm.login, confirm.next);
+    else if (kind === 'attendance') setAttendanceManager(confirm.login, confirm.next);
     else if (kind === 'requirepw') requirePasswordChange(confirm.login, confirm.name);
     else if (kind === 'create') loginAction(e, false);
     else if (kind === 'reset') loginAction(e, true);
@@ -293,6 +320,8 @@ export default function Access() {
       : { title: 'Stop managing user access', label: 'Turn off', message: cSelf
         ? 'Turn this off for yourself? You will no longer be able to open Users & Access, and another partner who manages access will have to turn it back on.'
         : `${cName} will no longer be able to create logins, reset passwords or change what each person can open.` },
+    attendance: { title: 'No longer in charge of attendance', label: 'Turn off', message: `${cSelf ? 'You' : cName} will no longer see the team's attendance, correct it or decide correction requests.${
+      inCharge.length <= 1 && inCharge.some(m => m.userId === confirm?.login?.userId) ? ' Nobody else is in charge, so correction requests will reach no one until you choose another partner.' : ''}` },
     requirepw: { title: 'Require new password', label: 'Require new password', danger: false, message: cSelf
       ? 'Require a new password for yourself? You will be signed out, and must choose a new password when you sign in again.'
       : `${cName} keeps their current password for now, but must choose a new one at the next sign-in.` },
@@ -322,6 +351,18 @@ export default function Access() {
               <button onClick={loadLogins}>Retry</button>
             </div>
           )}
+
+          {!loginsError && (inCharge.length > 0 ? (
+            <div className="acc-strip info" role="status">
+              <CalendarCheck size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+              <span>In charge of attendance: {nameList(inCharge.map(m => m.name))}. {inCharge.length === 1 ? 'Only this partner sees the team’s attendance, corrects it and decides correction requests.' : 'Only these partners see the team’s attendance, correct it and decide correction requests.'} Open a partner below to change this.</span>
+            </div>
+          ) : (
+            <div className="acc-strip" role="alert">
+              <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+              <span>Nobody is in charge of attendance. No partner can see or correct the team's attendance, and employees' correction requests reach no one. Open a partner below and switch on "In charge of attendance".</span>
+            </div>
+          ))}
 
           <Toolbar search={search} onSearch={setSearch} placeholder="Search people"
             right={filtering ? <><span>{list.length} of {people.length}</span><button className="mac-btn mac-btn-ghost" onClick={() => { setSearch(''); setFilter('all'); }}>Clear</button></> : null}>
@@ -397,6 +438,15 @@ export default function Access() {
                 onCheckedChange={next => toggleAccessAdmin(sel.login, next)} />
             </div>
             <p className="acc-note" id="acc-admin-note">Can create logins, reset passwords and change what each person can open.</p>
+          </section>
+          <section className="acc-section">
+            <div className="acc-section-head">
+              <h3 className="section-title" id="acc-att-label">In charge of attendance</h3>
+              <Switch checked={!!sel.login.isAttendanceManager} disabled={busy === 'attendance'} aria-labelledby="acc-att-label" aria-describedby="acc-att-note"
+                onCheckedChange={next => toggleAttendanceManager(sel.login, next)} />
+            </div>
+            <p className="acc-note" id="acc-att-note">Sees the team's attendance, corrects it and decides employees' correction requests. The other partners do not. {
+              inCharge.length ? `In charge now: ${nameList(inCharge.map(m => m.name))}.` : 'Nobody is in charge now.'}</p>
           </section>
         </>}
 

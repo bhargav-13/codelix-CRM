@@ -21,6 +21,7 @@ import AttendanceAnalytics from '../components/hr/AttendanceAnalytics';
 import HolidayCalendar from '../components/hr/HolidayCalendar';
 import CorrectionRequests from '../components/hr/CorrectionRequests';
 import PayableDays from '../components/hr/PayableDays';
+import NotInCharge from '../components/hr/NotInCharge';
 import { employeesDB, settingsDB } from '../lib/db';
 import { Home, Wifi, WifiOff, AlertTriangle, CheckCircle2, Edit2, Info, LayoutGrid, LogIn, LogOut, ScanFace, Table2, Timer, Users } from 'lucide-react';
 import { mailAPI } from '../lib/mail';
@@ -73,7 +74,7 @@ function DayFacts({ day, holidayName }) {
         <dt>Worked</dt><dd>{day.punchIn ? fmtMinutes(day.workedMinutes) : '—'}</dd>
       </dl>
       {day.status === 'NOT_TRACKED' && <Notice tone="info" icon={Info}>This day is before attendance started here, so it is paid in full and never counts as an absence.</Notice>}
-      {day.missingPunchOut && <Notice>No punch out was recorded, so this day counts as a half day. Ask a partner to correct it if you worked the full day.</Notice>}
+      {day.missingPunchOut && <Notice>No punch out was recorded, so this day counts as a half day. If you worked the full day, ask the partner in charge of attendance to correct it.</Notice>}
       {day.corrected && <Notice tone="info" icon={Edit2}>Corrected{day.correctedBy ? ` by ${day.correctedBy}` : ''}{day.correctionNote ? ` — “${day.correctionNote}”` : ''}</Notice>}
     </>
   );
@@ -141,8 +142,8 @@ function TodayCard({ today, now, policy, holidayName, net, punching, onPunch }) 
             <p className={`hr-net ${canPunchHere ? 'is-on' : 'is-off'}`} role="status">
               {atHome ? 'Approved work-from-home day: you can punch from anywhere.'
                 : localTest ? 'Local test site: the server runs on this computer, so the WiFi check cannot be tested here. It works on the live site.'
-                : net.onOfficeNetwork ? 'You are on the office network.'
-                : `You are not on the office network${net.address ? ` (your address is ${net.address})` : ''}. Connect to the office WiFi to punch.`}
+                : net.onOfficeNetwork ? 'You are on the office WiFi.'
+                : `You are not on the office WiFi${net.address ? ` (your address is ${net.address})` : ''}. Punching in and out works only on the office WiFi: connect to it and try again. If you missed a punch, pick the day below and request a correction.`}
             </p>
           </>
         )}
@@ -152,7 +153,7 @@ function TodayCard({ today, now, policy, holidayName, net, punching, onPunch }) 
               : 'Scan on the office device again when you leave — your last scan of the day is your out time.')
             : kind === 'off' ? (byApp ? 'No work is expected today.' : 'Nothing to scan today.')
             : byApp && atHome ? 'Press Punch in when you start work, and Punch out when you finish.'
-            : byApp ? 'Press Punch in when you reach the office. It works only on the office WiFi.'
+            : byApp ? 'Press Punch in when you reach the office. Punching in and out works only on the office WiFi.'
             : 'Scan your face on the office device when you arrive. It shows up here within a minute or two.'}
         </p>
       </div>
@@ -327,7 +328,7 @@ function MyAttendance() {
     setSending(true);
     try {
       await correctionsAPI.create({ ...ask, reason: ask.reason.trim() });
-      toast.success('Sent to the partners — you will get a notification when it is decided');
+      toast.success('Sent to the partner in charge of attendance — you will get a notification when it is decided');
       setAsk(null);
       loadRequests();
     } catch (e) { toast.error('Could not send the request', e); }
@@ -367,7 +368,7 @@ function MyAttendance() {
                         <DayFacts day={selDay} holidayName={holidayNames.get(selected)} />
                         {selected <= (todayDate || '') && <DayScans load={myScans} date={selected} />}
                         {openFor(selected)
-                          ? <Notice tone="info" icon={Info}>You asked for a correction on this day ({reqTimes(openFor(selected))}). It is waiting for a partner.</Notice>
+                          ? <Notice tone="info" icon={Info}>You asked for a correction on this day ({reqTimes(openFor(selected))}). It is waiting for the partner in charge of attendance.</Notice>
                           : selDay && canAsk(selected) && (
                             <button type="button" className="mac-btn mac-btn-secondary" onClick={() => startAsk(selDay)}>
                               <Edit2 size={14} aria-hidden="true" /> Request correction
@@ -413,11 +414,11 @@ function MyAttendance() {
         description={ask ? fmtDayLong(ask.date) : ''}
         footer={<>
           <button type="button" className="mac-btn mac-btn-secondary" onClick={() => setAsk(null)} disabled={sending}>Cancel</button>
-          <button type="submit" form="att-ask-form" className="mac-btn mac-btn-primary" disabled={sending}>{sending ? 'Sending…' : 'Send to partners'}</button>
+          <button type="submit" form="att-ask-form" className="mac-btn mac-btn-primary" disabled={sending}>{sending ? 'Sending…' : 'Send request'}</button>
         </>}>
         {ask && (
           <form id="att-ask-form" onSubmit={e => { e.preventDefault(); sendAsk(); }} noValidate>
-            <p className="hr-note" style={{ marginTop: 0 }}>Enter the times you actually came in and left. Leave a time empty to keep what the device recorded. A partner checks it before anything changes.</p>
+            <p className="hr-note" style={{ marginTop: 0 }}>Enter the times you actually came in and left. Leave a time empty to keep what is recorded. The request goes to the partner in charge of attendance, who checks it before anything changes.</p>
             <FormGrid>
               <Field label="Came in" error={askErrors.punchIn}>
                 <input className="mac-input" type="time" value={ask.punchIn} onChange={e => setAsk(a => ({ ...a, punchIn: e.target.value }))} />
@@ -435,7 +436,7 @@ function MyAttendance() {
       </Modal>
 
       <ConfirmDialog isOpen={!!cancelId} onClose={() => setCancelId(null)} onConfirm={() => cancelAsk(cancelId)}
-        title="Withdraw this request?" confirmLabel="Withdraw" message="The partners will no longer see it. You can send a new one afterwards." />
+        title="Withdraw this request?" confirmLabel="Withdraw" message="The partner in charge of attendance will no longer see it. You can send a new one afterwards." />
     </div>
   );
 }
@@ -967,9 +968,9 @@ function RulesTab() {
             </select>
           </Field>
         </FormGrid>
-        <label className="hr-check"><input type="checkbox" checked={draft.leaveCreditMonthly} onChange={e => set('leaveCreditMonthly', e.target.checked)} /> Credit leave month by month ({fmtNum(draft.paidLeavePerYear || 0)} a year = {fmtNum((+draft.paidLeavePerYear || 0) / 12)} a month)</label>
+        <label className="hr-check"><input type="checkbox" checked={draft.leaveCreditMonthly} onChange={e => set('leaveCreditMonthly', e.target.checked)} /> Give paid leave month by month ({fmtNum(draft.paidLeavePerYear || 0)} a year = {fmtNum(Math.floor((+draft.paidLeavePerYear || 0) / 6) / 2)} a month)</label>
         <p className="hr-note">{draft.leaveCreditMonthly
-          ? "Each month of the leave year adds its share to everyone’s balance, so in the first month only one twelfth can be taken as paid leave. Anything beyond what has been added so far is unpaid."
+          ? "Every month has its own paid leave. A second leave in the same month is unpaid, and a month’s leave that is not taken is not carried into the next month. A request stays inside one month."
           : "The whole year’s paid leave is available from the first day of the leave year."}</p>
       </section>
 
@@ -987,19 +988,29 @@ function RulesTab() {
   );
 }
 
+// The team's attendance, its analytics and the correction requests belong to the partners in
+// charge of attendance. Any other partner is told who that is and keeps the holidays and the
+// rules; the team endpoints are not called for them at all (the server would refuse).
 function TeamAttendance() {
+  const { isAttendanceManager } = useAuth();
   const [params] = useSearchParams();
   const focusId = params.get('employee');
-  const [tab, setTab] = useState('team');
+  const [picked, setTab] = useState('');
   const [pending, setPending] = useState(0);
   useEffect(() => {
+    if (!isAttendanceManager) return;
     correctionsAPI.list('PENDING').then(l => setPending(l.length)).catch(e => console.error(e));
-  }, []);
+  }, [isAttendanceManager]);
+  const tabs = isAttendanceManager
+    ? [['team', 'Team'], ['analytics', 'Analytics'], ['requests', pending ? `Requests (${pending})` : 'Requests'], ['holidays', 'Holidays'], ['rules', 'Rules']]
+    : [['holidays', 'Holidays'], ['rules', 'Rules']];
+  const tab = tabs.some(([k]) => k === picked) ? picked : tabs[0][0];
   return (
     <div>
-      <Header title="Attendance" subtitle="Who is in, the month at a glance, analytics, requests, holidays and rules" />
+      <Header title="Attendance" subtitle={isAttendanceManager ? 'Who is in, the month at a glance, analytics, requests, holidays and rules' : 'Holidays and the rules everyone follows'} />
       <div className="page-body">
-        <TabBar label="Attendance sections" value={tab} onChange={setTab} tabs={[['team', 'Team'], ['analytics', 'Analytics'], ['requests', pending ? `Requests (${pending})` : 'Requests'], ['holidays', 'Holidays'], ['rules', 'Rules']]} />
+        {!isAttendanceManager && <NotInCharge />}
+        <TabBar label="Attendance sections" value={tab} onChange={setTab} tabs={tabs} />
         {tab === 'team' && <TeamTab focusId={focusId} />}
         {tab === 'analytics' && <AttendanceAnalytics />}
         {tab === 'holidays' && <HolidayCalendar />}

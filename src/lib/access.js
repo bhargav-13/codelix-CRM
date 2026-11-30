@@ -58,10 +58,19 @@ export function permSummary(perms) {
 
 // Access admins only — the server refuses everyone else.
 // A login row: { userId, email, role ('partner' | 'employee'), displayName, employeeId,
-//                isAccessAdmin, permissions, mustChangePassword, active, createdAt }
+//                isAccessAdmin, isAttendanceManager, permissions, mustChangePassword, active, createdAt }
 const loginRow = l => ({
   ...l, role: String(l.role || '').toUpperCase() === 'PARTNER' ? 'partner' : 'employee', permissions: l.permissions || {},
 });
+
+// Who is in charge of the employees' attendance: [{ userId, name }] of the partners holding it.
+// Every partner may read the logins list, so any partner page can say who to turn to.
+export const attendanceManagersOf = logins => (logins || [])
+  .filter(l => String(l.role || '').toLowerCase() === 'partner' && l.isAttendanceManager && l.active !== false)
+  .map(l => ({ userId: l.userId, name: l.displayName || l.email }))
+  .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+// ["Asha", "Ravi", "Meera"] → "Asha, Ravi and Meera"
+export const nameList = names => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
 export const accessDB = {
   listLogins: async () => ((await http.get('/access/logins')) || []).map(loginRow),
@@ -69,6 +78,12 @@ export const accessDB = {
   // The server refuses to remove the last one ("At least one partner must manage access.").
   setAccessAdmin: async (userId, isAccessAdmin) => {
     const row = await http.put(`/users/${userId}/access-admin`, { isAccessAdmin: !!isAccessAdmin });
+    return row && typeof row === 'object' ? loginRow(row) : null;
+  },
+  // Partners only: whether this partner is in charge of the employees' attendance (sees the team's
+  // attendance, corrects it, decides correction requests). Any number of partners may be. Resolves to the saved login row.
+  setAttendanceManager: async (userId, isAttendanceManager) => {
+    const row = await http.put(`/users/${userId}/attendance-manager`, { isAttendanceManager: !!isAttendanceManager });
     return row && typeof row === 'object' ? loginRow(row) : null;
   },
   // The person keeps their password but must choose a new one at their next sign-in.

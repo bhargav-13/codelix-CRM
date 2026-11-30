@@ -350,7 +350,7 @@ function EmployeeDetail({ emp, curMonth }) {
 }
 
 export default function Employees() {
-  const { user, displayName } = useAuth();
+  const { user, displayName, isAttendanceManager } = useAuth();
   const toast = useToast();
   const currentUser = displayName || user?.email || 'Unknown';
   const curMonth = monthLabelOf(new Date());
@@ -623,7 +623,7 @@ export default function Employees() {
         title={detail?.name} subtitle={detail && [detail.role, detail.empId].filter(Boolean).join(' · ')}
         actions={detail && <RowMenu items={rowMenu(detail).slice(1)} label="Employee actions" />}
         footer={detail && <>
-          <Link className="mac-btn mac-btn-secondary" style={{ marginRight: 'auto' }} to={`/attendance?employee=${encodeURIComponent(detail.id)}`}><CalendarCheck size={15} /> View attendance</Link>
+          {isAttendanceManager && <Link className="mac-btn mac-btn-secondary" style={{ marginRight: 'auto' }} to={`/attendance?employee=${encodeURIComponent(detail.id)}`}><CalendarCheck size={15} /> View attendance</Link>}
           <button className="mac-btn mac-btn-primary" onClick={() => openPay(detail)}><Banknote size={15} /> Pay salary</button>
         </>}>
         {detail && <EmployeeDetail key={detail.id} emp={detail} curMonth={curMonth} />}

@@ -25,6 +25,7 @@ const Access = lazy(() => import('./pages/Access'));
 const Profile = lazy(() => import('./pages/Profile'));
 const PersonProfile = lazy(() => import('./pages/PersonProfile'));
 const Attendance = lazy(() => import('./pages/Attendance'));
+const PartnerHours = lazy(() => import('./pages/PartnerHours'));
 const Leave = lazy(() => import('./pages/Leave'));
 const Payroll = lazy(() => import('./pages/Payroll'));
 const Home = lazy(() => import('./pages/Home'));
@@ -96,6 +97,7 @@ function AppContent() {
           <Route path="/transactions" element={<Transactions />} />
           <Route path="/employees"    element={<Employees />} />
           <Route path="/attendance"   element={<Attendance />} />
+          <Route path="/partner-hours" element={<PartnerHours />} />
           <Route path="/leave"        element={<Leave />} />
           <Route path="/payroll"      element={<Payroll />} />
           <Route path="/projects"     element={<Projects />} />

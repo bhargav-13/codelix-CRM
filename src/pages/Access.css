@@ -1,6 +1,7 @@
 /* Users & Access — layout only; colours come from the tokens in index.css */
 .acc-strip { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); font-size: var(--fs-sm); font-weight: 600; }
 .acc-strip.bad { background: var(--bad-soft); color: var(--bad); }
+.acc-strip.info { background: var(--brand-soft); color: var(--brand); font-weight: 500; }
 .acc-strip > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .acc-strip button { border: none; background: none; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; padding: 0 2px; flex-shrink: 0; }
 

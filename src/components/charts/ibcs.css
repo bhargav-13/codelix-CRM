@@ -81,3 +81,23 @@
 .ib-pin.is-bad .ib-pin-line, .ib-pin.is-bad .ib-pin-line::after { background: var(--bad); }
 .ib-pair span { background: var(--good); }
 .ib-pair span.is-cmp { background: var(--line-strong); }
+
+/* Stacked hours over time (StackedHours.jsx): columns stacked by person, a few faint gridlines for scale */
+.sh { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sh-read { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; min-height: 20px; margin: 0; font-size: var(--fs-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sh-read strong { color: var(--ink); font-weight: 600; }
+.sh-read-total { font-weight: 600; color: var(--ink); }
+.sh-read-hint { color: var(--ink-3); }
+.sh-read-item, .sh-legend li { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.sh-read i, .sh-legend i { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+.sh-scroll { overflow-x: auto; overflow-y: hidden; min-width: 0; border-radius: var(--r-sm); }
+.sh-scroll:focus-visible { outline: none; box-shadow: var(--ring); }
+.sh-scroll svg { display: block; }
+.sh-plot { position: relative; min-width: 0; }
+.sh-scale { position: absolute; left: 0; top: 0; z-index: 1; background: var(--surface); pointer-events: none; }
+.sh-grid { stroke: var(--line); stroke-width: 1; }
+.sh-axis { stroke: var(--ink-2); stroke-width: 1; }
+.sh-band { fill: var(--surface-2); }
+.sh-tick, .sh-x { font-size: 11px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sh-val { font-size: 11px; font-weight: 600; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.sh-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: var(--fs-sm); color: var(--ink-2); }

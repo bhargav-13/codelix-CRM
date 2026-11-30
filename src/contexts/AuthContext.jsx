@@ -141,6 +141,8 @@ export function AuthProvider({ children }) {
   const isPartner     = String(me?.role?.name || '').toUpperCase() === 'PARTNER';
   const isEmployee    = !!me && !isPartner;
   const isAccessAdmin = isPartner && !!me?.isAccessAdmin;
+  // In charge of the employees' attendance: sees the team's attendance, corrects it, decides correction requests.
+  const isAttendanceManager = isPartner && !!me?.isAttendanceManager;
   const hasAccess     = !!me && (isPartner || !!employeeData);
   const mustChangePassword = !!me?.mustChangePassword;
   const displayName   = me?.fullName || null;
@@ -161,10 +163,10 @@ export function AuthProvider({ children }) {
   }, [isPartner, authorities]);
 
   const value = useMemo(() => ({
-    user, loading, hasAccess, isPartner, isEmployee, isAccessAdmin, mustChangePassword,
+    user, loading, hasAccess, isPartner, isEmployee, isAccessAdmin, isAttendanceManager, mustChangePassword,
     employeeData, displayName, can, me, person, authError,
     login, logout, changePassword, refreshMe,
-  }), [user, loading, hasAccess, isPartner, isEmployee, isAccessAdmin, mustChangePassword,
+  }), [user, loading, hasAccess, isPartner, isEmployee, isAccessAdmin, isAttendanceManager, mustChangePassword,
     employeeData, displayName, can, me, person, authError, login, logout, changePassword, refreshMe]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

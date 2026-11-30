@@ -48,14 +48,23 @@ export const attendanceAPI = {
   scansOf: (employeeId, date) => list(http.get(`/attendance/${enc(employeeId)}/${enc(date)}/scans`)), // partner
 };
 
-// ─── Partners' own in / out (partners only) ──────────────────────
-// Only a record of who came when; it is never used for payroll.
+// ─── Partner Hours (partners only) ───────────────────────────────
+// A partner comes and goes at any time, any day, any number of times a day. Every in → out is a
+// session; the hours are only a record and never reach payroll. Times are office local date-times.
 // today / punch → { now, mine: PartnerDay, partners: [PartnerDay] }
-// PartnerDay = { userId, name, date, punchIn, punchOut, workedMinutes } (office local date-times)
+// PartnerDay     = { userId, name, date, in (a session is open now), punchIn (first in),
+//                    punchOut (last out, missing while in), workedMinutes, sessions: [PartnerSession] }
+// PartnerSession = { id, userId, date, punchIn, punchOut, minutes, editedBy, note }
 export const partnerAttendanceAPI = {
   today: () => http.get('/partner-attendance/today'),
-  punch: () => http.post('/partner-attendance/punch'),       // first of the day = in, later = out (moves the out time)
-  range: (from, to) => list(http.get(`/partner-attendance${query({ from, to })}`)), // newest first
+  punch: () => http.post('/partner-attendance/punch'),       // in when nothing is open, out when a session is open
+  range: (from, to) => list(http.get(`/partner-attendance${query({ from, to })}`)), // only days with sessions; max 400 days
+  // By hand, any partner for any partner. punchIn / punchOut are "HH:mm" on `date`.
+  addSession: ({ userId, date, punchIn, punchOut, note }) =>
+    http.post('/partner-attendance/sessions', { userId, date, punchIn, punchOut, note: note || null }),
+  updateSession: (id, { date, punchIn, punchOut, note }) =>
+    http.put(`/partner-attendance/sessions/${enc(id)}`, { date, punchIn, punchOut: punchOut || null, note: note || null }),
+  removeSession: id => http.del(`/partner-attendance/sessions/${enc(id)}`),
 };
 
 // ─── Work-from-home requests ─────────────────────────────────────
@@ -104,8 +113,9 @@ export const bankChangesAPI = {
 
 // ─── Leave ───────────────────────────────────────────────────────
 export const leaveAPI = {
-  balance: () => http.get('/leave/balance'),
-  balanceFor: employeeId => http.get(`/leave/balance/${enc(employeeId)}`),
+  // `date` (YYYY-MM-DD, optional): the balance of the leave year that day falls in; default this one.
+  balance: date => http.get(`/leave/balance${query({ date })}`),
+  balanceFor: (employeeId, date) => http.get(`/leave/balance/${enc(employeeId)}${query({ date })}`),
   mine: () => list(http.get('/leave/requests/mine')),
   request: ({ fromDate, toDate, halfDay, reason }) =>
     http.post('/leave/requests', { fromDate, toDate, halfDay: !!halfDay && fromDate === toDate, reason }),
@@ -254,22 +264,29 @@ export function fmtDays(n) {
 export const fmtNum = n => { const v = +n || 0; return Number.isInteger(v) ? String(v) : v.toFixed(1); };
 
 // ─── Leave balance wording ───────────────────────────────────────
-// Leave is credited month by month: `entitled` is the whole leave year, `earned` what has been
-// added so far, `remaining` = earned − used − pending. An older server sends no `earned`; then
-// the whole year counts as earned.
+// Two ways the office can give paid leave (the policy's leaveCreditMonthly):
+//  • month by month (`b.monthly`): every calendar month has its own allowance - 12 a year = 1 a
+//    month - and what is not taken is NOT carried over. `earned`, `used`, `pending`, `remaining`
+//    are then for `b.month` only; `usedYear` and `entitled` are the leave year's.
+//  • all at once: the figures are the whole leave year's.
 export const leaveEarned = b => (b?.earned != null ? +b.earned : +b?.entitled || 0);
-// "Earned so far 8 of 12 · Used 1 · Pending 3 · Left 4"
-export const balanceSummary = b => (b
-  ? `Earned so far ${fmtNum(leaveEarned(b))} of ${fmtNum(b.entitled)} · Used ${fmtNum(b.used)} · Pending ${fmtNum(b.pending)} · Left ${fmtNum(b.remaining)}`
-  : '');
-// "Left: 4 of 8 earned (12 a year)"
-export const balanceLeftText = b => (b ? `Left: ${fmtNum(b.remaining)} of ${fmtNum(leaveEarned(b))} earned (${fmtNum(b.entitled)} a year)` : '');
-// "1 leave is added each month" — from the year's total, when it is credited monthly
+// "December" from the balance's month (YYYY-MM)
+export const balanceMonth = b => (b?.month ? MONTH_NAMES[+String(b.month).slice(5, 7) - 1] || '' : '');
+const plural = n => (+n === 1 ? '' : 's');
+// Month by month: "December: 0 of 1 paid leave left · Used 1 · Pending 0 · 3 of 12 used this year"
+// All at once:    "12 a year · Used 1 · Pending 3 · Left 8"
+export const balanceSummary = b => (!b ? '' : b.monthly
+  ? `${balanceMonth(b)}: ${fmtNum(b.remaining)} of ${fmtNum(leaveEarned(b))} paid leave left · Used ${fmtNum(b.used)} · Pending ${fmtNum(b.pending)} · ${fmtNum(b.usedYear)} of ${fmtNum(b.entitled)} used this year`
+  : `${fmtNum(b.entitled)} a year · Used ${fmtNum(b.used)} · Pending ${fmtNum(b.pending)} · Left ${fmtNum(b.remaining)}`);
+// On a request card: "December: 0 of 1 paid leave left" / "Left: 8 of 12 a year"
+export const balanceLeftText = b => (!b ? '' : b.monthly
+  ? `${balanceMonth(b)}: ${fmtNum(b.remaining)} of ${fmtNum(leaveEarned(b))} paid leave left`
+  : `Left: ${fmtNum(b.remaining)} of ${fmtNum(b.entitled)} a year`);
+// "1 paid leave a month, not carried over" - only when leave is given month by month
 export function monthlyCreditHint(b) {
-  if (!b || b.earned == null || +b.earned >= +b.entitled) return '';
-  const perMonth = (+b.entitled || 0) / 12;
-  if (!(perMonth > 0)) return '';
-  return `${fmtNum(perMonth)} leave${perMonth === 1 ? ' is' : 's are'} added each month`;
+  if (!b?.monthly) return '';
+  const n = leaveEarned(b);
+  return `${fmtNum(n)} paid leave${plural(n)} a month, not carried over`;
 }
 // Paid / unpaid flag of a leave request, from what the server worked out (paidDays / unpaidDays).
 // → { text, tone: 'good' | 'warn' | 'bad' } or null when the request holds no days any more.
@@ -417,4 +434,30 @@ export const lineDeductions = l => (+l.unpaidDeduction || 0) + (+l.otherDeductio
 export function wfhSpan(r) {
   const short = d => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
   return r.fromDate === r.toDate ? `on ${short(r.fromDate)}` : `from ${short(r.fromDate)} to ${short(r.toDate)}`;
+}
+
+// ─── Partner Hours wording (dashboard card + the Partner Hours page) ─
+// `now` is the server's clock in ms, so "so far" figures tick without asking again.
+const sessionEnd = (s, now) => (s.punchOut ? new Date(s.punchOut).getTime() : now || Date.now());
+export const partnerSessionMinutes = (s, now) => (s?.punchOut && s.minutes != null ? +s.minutes || 0
+  : Math.max(0, Math.floor((sessionEnd(s, now) - new Date(s.punchIn).getTime()) / 60000)));
+export const partnerOpenSession = day => (day?.sessions || []).find(s => !s.punchOut) || null;
+export const partnerDayMinutes = (day, now) => (day?.sessions || []).reduce((sum, s) => sum + partnerSessionMinutes(s, now), 0);
+const sessionCount = n => `${n} session${n === 1 ? '' : 's'}`;
+// "6h 40m today in 3 sessions"
+export const partnerDayTotal = (day, now) => `${fmtMinutes(partnerDayMinutes(day, now))} today in ${sessionCount((day?.sessions || []).length)}`;
+// Mine: { state: 'in' | 'out' | 'none', text, sub }
+export function partnerMyStatus(day, now) {
+  const open = partnerOpenSession(day);
+  const n = (day?.sessions || []).length;
+  if (open) return { state: 'in', text: `You are in since ${fmtTime(open.punchIn)} · ${partnerSessionMinutes(open, now) < 1 ? 'under 1m' : fmtMinutes(partnerSessionMinutes(open, now))} this session`, sub: n > 1 ? partnerDayTotal(day, now) : '' };
+  if (n) return { state: 'out', text: `You are out · ${partnerDayTotal(day, now)}`, sub: `Last out at ${fmtTime(day.punchOut)}` };
+  return { state: 'none', text: 'Not in yet today', sub: '' };
+}
+// Another partner: "In since 10:05 am" / "Out · 6h 40m today" / "Not in today"
+export function partnerOtherStatus(day, now) {
+  const open = partnerOpenSession(day);
+  if (open) return { state: 'in', text: `In since ${fmtTime(open.punchIn)}` };
+  if ((day?.sessions || []).length) return { state: 'out', text: `Out · ${fmtMinutes(partnerDayMinutes(day, now))} today` };
+  return { state: 'none', text: 'Not in today' };
 }

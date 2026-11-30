@@ -1,9 +1,12 @@
 // Dashboard: who is in today, at a glance. Loads on its own and shows nothing
 // when attendance cannot be read, so it can never break the dashboard.
+// Only a partner in charge of attendance may read the team's attendance; for the
+// others the card is left out and nothing is asked of the server.
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { RiArrowRightSLine, RiCalendarCheckLine } from '@remixicon/react';
 import { attendanceAPI, daySummary, todayIST } from '../../lib/hr';
+import { useAuth } from '../../contexts/AuthContext';
 import '../../pages/HR.css';
 
 export function TodayAttendanceView({ summary, onOpen }) {
@@ -23,15 +26,17 @@ export function TodayAttendanceView({ summary, onOpen }) {
 
 export default function TodayAttendance() {
   const navigate = useNavigate();
+  const { isAttendanceManager } = useAuth();
   const [summary, setSummary] = useState(null);
   useEffect(() => {
+    if (!isAttendanceManager) return undefined;
     let live = true;
     const today = todayIST();
     attendanceAPI.team(today.slice(0, 7))
       .then(rows => { if (live && rows.length) setSummary(daySummary(rows, today)); })
       .catch(() => { /* not available — the card stays hidden */ });
     return () => { live = false; };
-  }, []);
-  if (!summary || !summary.total) return null;
+  }, [isAttendanceManager]);
+  if (!isAttendanceManager || !summary || !summary.total) return null;
   return <TodayAttendanceView summary={summary} onOpen={() => navigate('/attendance')} />;
 }

@@ -1,0 +1,93 @@
+/* Partner Hours page (see PartnerHours.jsx). Shares the pp-* punch pieces with the dashboard card (HR.css). */
+
+/* 1. My punch card */
+.ph-punch { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
+.ph-punch-me { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.ph-punch-me .pp-icon { width: 48px; height: 48px; border-radius: 14px; }
+.ph-punch-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin-right: auto; }
+.ph-punch-status { font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -0.012em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ph-punch-sub { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.ph-punch-btn { min-height: 52px; padding: 0 28px; font-size: 16px; font-weight: 600; flex-shrink: 0; }
+.ph-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ph-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ph-chip b { font-weight: 600; color: var(--ink); }
+.ph-chip.is-open { background: var(--good-soft); color: var(--good); }
+.ph-chip.is-open b { color: var(--good); }
+.ph-others { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); min-width: 0; }
+.ph-others-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 24px; }
+.ph-others-list li { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13.5px; }
+.ph-others-list .hr-dot { align-self: center; flex-shrink: 0; }
+.ph-others-list .cell-main { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-others-list .pp-times { margin-left: auto; white-space: nowrap; }
+
+/* 2. Range controls */
+.ph-controls { display: flex; flex-direction: column; gap: 14px; padding: 16px 20px; }
+.ph-controls-row { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-start; }
+.ph-controls-row > * { flex: 0 1 190px; min-width: 150px; }
+.ph-controls-row > .field:last-child { flex: 0 0 auto; }
+.ph-controls-row .tab-bar { white-space: nowrap; }
+.ph-controls-row .tab-bar { align-self: flex-start; }
+
+/* 3. Number cards: six in a row on a wide screen, then three, then two */
+.ph .crm-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 1500px) { .ph .crm-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .ph .crm-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ph .crm-kpi { padding: 12px; }
+  .ph .crm-kpi-value { font-size: 20px; }
+}
+
+/* 5. Table: scrolls inside its own box; the header, the first column and the totals stay put */
+.ph-table-box { max-height: 440px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); }
+.ph-table-box:focus-visible { outline: none; box-shadow: var(--ring); }
+.ph-table { font-variant-numeric: tabular-nums; border-collapse: separate; border-spacing: 0; }
+.ph-table th, .ph-table td { white-space: nowrap; padding: 9px 14px; }
+.ph-table th { border-radius: 0 !important; }
+.ph-table thead th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); }
+.ph-table thead th.num { text-align: right; }
+.ph-table tbody th, .ph-table tfoot th { position: sticky; left: 0; z-index: 1; text-align: left; font-size: 14px; font-weight: 500; color: var(--ink); background: var(--surface); border-bottom: 1px solid var(--line); }
+.ph-table thead th:first-child { left: 0; z-index: 3; }
+.ph-table td.is-none { color: var(--ink-3); }
+.ph-table td.is-total { font-weight: 600; }
+.ph-table tfoot th, .ph-table tfoot td { position: sticky; bottom: 0; background: var(--surface-2); font-weight: 600; color: var(--ink); border-top: 1px solid var(--line-strong); border-bottom: none; }
+.ph-table tfoot th { z-index: 3; }
+
+/* 6. Sessions, grouped by day */
+.ph-days { display: flex; flex-direction: column; gap: 16px; }
+.ph-day-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ph-day-head .faint { font-weight: 500; }
+.ph-sessions { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); }
+.ph-session { display: grid; grid-template-columns: minmax(120px, 1.1fr) minmax(170px, 1fr) 96px minmax(0, 1.6fr) auto; align-items: center; gap: 4px 14px; padding: 8px 8px 8px 14px; font-size: 13.5px; min-width: 0; }
+.ph-session + .ph-session { border-top: 1px solid var(--line); }
+.ph-session-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-session-times { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ph-session-dur { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ph-session-tags { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; min-width: 0; }
+.ph-session-note { color: var(--ink-2); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.ph-session-actions { display: inline-flex; gap: 2px; justify-self: end; }
+.ph-mini { min-height: 32px; height: 32px; padding: 0 10px; font-size: 13px; gap: 5px; }
+.ph-mini.is-danger { color: var(--bad); }
+.ph-mini.is-danger:hover:not(:disabled) { background: var(--bad-soft); }
+.ph-foot { display: flex; align-items: flex-start; gap: 6px; margin: 0; }
+.ph-foot svg { flex-shrink: 0; margin-top: 2px; }
+
+@media (max-width: 900px) {
+  .ph-controls-row > * { flex: 1 1 150px; }
+  .ph-session { grid-template-columns: minmax(0, 1fr) auto; padding: 10px 12px; }
+  .ph-session-name { grid-column: 1; }
+  .ph-session-dur { grid-column: 2; grid-row: 1; justify-self: end; }
+  .ph-session-times { grid-column: 1 / -1; }
+  .ph-session-tags { grid-column: 1 / -1; }
+  .ph-session-tags:empty { display: none; }
+  .ph-session-actions { grid-column: 1 / -1; justify-self: start; margin-left: -10px; }
+}
+@media (max-width: 640px) {
+  .ph-punch { padding: 16px; }
+  .ph-punch-me { flex-wrap: wrap; }
+  .ph-punch-status { font-size: 17px; }
+  .ph-punch-btn { width: 100%; justify-content: center; }
+  .ph-controls { padding: 14px 16px; }
+  .ph-others-list { grid-template-columns: minmax(0, 1fr); }
+  .ph-table-box { max-height: 360px; }
+  .ph-table th, .ph-table td { padding: 8px 10px; }
+}
