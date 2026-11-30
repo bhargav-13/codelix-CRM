@@ -13,7 +13,7 @@ import { StatTiles, fmtMoney, fmtDate } from '../components/ui/kit';
 import { Notice } from '../components/hr/parts';
 import {
   attendanceAPI, leaveAPI, payrollAPI, holidaysAPI, correctionsAPI, bankChangesAPI,
-  statusMeta, fmtTime, fmtMinutes, fmtNum, todayIST, fmtDayLong,
+  statusMeta, fmtTime, fmtMinutes, fmtNum, todayIST, fmtDayLong, leaveEarned, monthlyCreditHint,
 } from '../lib/hr';
 import { workTasks, isOverdue } from '../lib/work';
 import { CalendarCheck, CalendarDays, CheckCircle2, ClipboardList, Hourglass, Plane, ScanFace, Wallet } from 'lucide-react';
@@ -39,6 +39,13 @@ const greeting = () => {
   const h = +new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false }).format(new Date());
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
+
+// "Earned so far 8 of 12 · Used 1 · Pending 3 · 1 leave is added each month"
+function leaveTileSub(b) {
+  if (!b) return undefined;
+  const hint = monthlyCreditHint(b);
+  return `Earned so far ${fmtNum(leaveEarned(b))} of ${fmtNum(b.entitled)} · Used ${fmtNum(b.used)} · Pending ${fmtNum(b.pending)}${hint ? ` · ${hint}` : ''}`;
+}
 
 export default function Home() {
   const navigate = useNavigate();
@@ -79,7 +86,7 @@ export default function Home() {
   const m = t ? statusMeta(t.status) : null;
 
   const tiles = [
-    { label: 'Leave left this year', value: balance.data ? `${fmtNum(balance.data.remaining)} days` : '—', sub: balance.data && +balance.data.pending > 0 ? `${fmtNum(balance.data.pending)} waiting for approval` : undefined, icon: Plane, onClick: () => navigate('/leave') },
+    { label: 'Leave left now', value: balance.data ? `${fmtNum(balance.data.remaining)} days` : '—', sub: leaveTileSub(balance.data), icon: Plane, onClick: () => navigate('/leave') },
     { label: 'Latest payslip', value: latest ? fmtMoney(latest.net) : '—', sub: latest ? latest.monthLabel : 'None yet', icon: Wallet, onClick: () => navigate('/payroll') },
     ...(showTasks ? [{ label: 'My open tasks', value: tasks.loading ? '—' : String(myTasks.length), sub: myTasks.filter(isOverdue).length ? `${myTasks.filter(isOverdue).length} overdue` : undefined, tone: myTasks.some(isOverdue) ? 'warn' : undefined, icon: ClipboardList, onClick: () => navigate('/tasks') }] : []),
     { label: 'Waiting on a partner', value: String(waiting.length), sub: waiting.length ? 'Requests you sent' : 'Nothing pending', icon: Hourglass },

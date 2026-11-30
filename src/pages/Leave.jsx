@@ -8,7 +8,10 @@ import { employeesDB } from '../lib/db';
 import {
   useToast, Field, FormGrid, Toolbar, Chips, StatTiles, SkeletonRows, EmptyPanel, ErrorPanel, Avatar, fmtDate,
 } from '../components/ui/kit';
-import { leaveAPI, wfhAPI, officeWfhAPI, policyAPI, holidaysAPI, leaveMeta, countLeaveDays, fmtDays, fmtNum, todayIST } from '../lib/hr';
+import {
+  leaveAPI, wfhAPI, officeWfhAPI, policyAPI, holidaysAPI, leaveMeta, countLeaveDays, fmtDays, fmtNum, todayIST,
+  leaveEarned, balanceSummary, balanceLeftText, monthlyCreditHint, paidFlag,
+} from '../lib/hr';
 import { Notice, TabBar } from '../components/hr/parts';
 import { CalendarCheck, CalendarDays, Check, CheckCircle2, Home, Hourglass, Info, Plane, Plus, Trash2, Users, Wallet, X } from 'lucide-react';
 import './HR.css';
@@ -25,22 +28,38 @@ const asWfh = r => ({ ...r, kind: WFH, key: `wfh-${r.id}`, halfDay: false });
 const KINDS = [['leave', 'Leave', Plane], [WFH, 'Work from home', Home]];
 const StatusBadge = ({ status }) => { const m = leaveMeta(status); return <Badge color={m.color}>{m.label}</Badge>; };
 
-// Paid / unpaid split: what the server decided, or — while pending — what it
-// would be if approved today (paid up to what is left of the entitlement).
+// Paid / unpaid split: what the server worked out (kept on every request, and for a pending
+// one what it would be if approved today). A request from before the split was stored is
+// worked out here from what is left of the leave earned so far.
 function split(req, balance) {
   const paid = +req.paidDays || 0, unpaid = +req.unpaidDays || 0;
-  if (req.status !== 'PENDING' || paid + unpaid > 0) return { paid, unpaid, preview: false, known: true };
+  if (req.status !== 'PENDING' || paid + unpaid > 0) return { paid, unpaid, preview: req.status === 'PENDING', known: true };
   if (!balance) return { paid: 0, unpaid: 0, preview: true, known: false };
-  const left = Math.max(0, (+balance.entitled || 0) - (+balance.used || 0));
+  const left = Math.max(0, leaveEarned(balance) - (+balance.used || 0));
   const p = Math.min(+req.days || 0, left);
   return { paid: p, unpaid: Math.max(0, (+req.days || 0) - p), preview: true, known: true };
 }
-function SplitText({ req, balance }) {
+const FLAG_COLOR = { good: 'green', warn: 'orange', bad: 'red' };
+function PaidBadge({ req, balance }) {
+  if (isWfh(req) || req.status === 'REJECTED' || req.status === 'CANCELLED') return null;
   const s = split(req, balance);
   if (!s.known) return null;
-  if (req.status === 'REJECTED' || req.status === 'CANCELLED') return null;
-  const text = s.unpaid > 0 ? (s.paid > 0 ? `${fmtNum(s.paid)} paid · ${fmtNum(s.unpaid)} unpaid` : 'Unpaid') : 'Paid';
-  return <span style={s.unpaid > 0 ? { color: 'var(--warn)', fontWeight: 600 } : undefined}>{s.preview ? `If approved: ${text.toLowerCase()}` : text}</span>;
+  const f = paidFlag({ ...req, paidDays: s.paid, unpaidDays: s.unpaid });
+  if (!f) return null;
+  return <Badge color={FLAG_COLOR[f.tone]} title={s.preview ? 'What it would be if approved today' : undefined}>{s.preview ? `If approved: ${f.text}` : f.text}</Badge>;
+}
+// "Left: 4 of 8 earned (12 a year) · leave year 2026-27" - the person's balance now
+function BalanceLine({ balance, own }) {
+  if (!balance) return null;
+  const hint = monthlyCreditHint(balance);
+  return (
+    <div className="hr-req-balance">
+      <Wallet size={14} aria-hidden="true" />
+      <span><strong className={+balance.remaining <= 0 ? 'amount-out' : undefined}>{balanceLeftText(balance)}</strong>
+        {balance.year ? <span className="faint"> · {own ? 'your' : 'their'} leave year {balance.year}</span> : null}
+        {hint ? <span className="faint"> · {hint}</span> : null}</span>
+    </div>
+  );
 }
 
 function RequestCard({ req, who, balance, children }) {
@@ -50,14 +69,15 @@ function RequestCard({ req, who, balance, children }) {
         {who
           ? <div className="hr-person"><Avatar name={req.employeeName} /><div><div className="cell-main">{req.employeeName}</div><div className="cell-sub">{fmtRange(req)}{req.halfDay ? ' · half day' : ''}</div></div></div>
           : <div className="hr-req-dates">{fmtRange(req)}{req.halfDay ? ' · half day' : ''}</div>}
-        <span className="hr-req-tags">{isWfh(req) ? <Badge color="purple" icon={Home}>Work from home</Badge> : <Badge color="blue" icon={Plane}>Leave</Badge>}<StatusBadge status={req.status} /></span>
+        <span className="hr-req-tags">{isWfh(req) ? <Badge color="purple" icon={Home}>Work from home</Badge> : <Badge color="blue" icon={Plane}>Leave</Badge>}<PaidBadge req={req} balance={balance} /><StatusBadge status={req.status} /></span>
       </div>
       {req.reason && <div className="hr-req-reason">{req.reason}</div>}
       <div className="hr-req-meta">
         <span>{fmtDays(req.days)}</span>
-        {isWfh(req) ? (req.status === 'REJECTED' || req.status === 'CANCELLED' ? null : <span>Not taken from the leave balance</span>) : <SplitText req={req} balance={balance} />}
+        {isWfh(req) && req.status !== 'REJECTED' && req.status !== 'CANCELLED' && <span>Not taken from the leave balance</span>}
         {req.createdAt && <span className="faint">Asked {fmtWhen(req.createdAt)}</span>}
       </div>
+      {!isWfh(req) && <BalanceLine balance={balance} own={!who} />}
       {(req.decidedBy || req.decisionNote) && req.status !== 'PENDING' && (
         <div className="hr-note">
           {req.status === 'APPROVED' ? 'Approved' : req.status === 'REJECTED' ? 'Rejected' : 'Updated'}{req.decidedBy ? ` by ${req.decidedBy}` : ''}{req.decidedAt ? ` · ${fmtWhen(req.decidedAt)}` : ''}
@@ -91,11 +111,17 @@ function OfficeWfhDays({ days, onRemove }) {
 }
 
 const balanceTiles = b => [
-  { label: 'Entitled', value: fmtNum(b?.entitled), sub: b?.year ? `Leave year ${b.year}` : 'This leave year', icon: CalendarDays },
+  { label: 'Earned so far', value: `${fmtNum(leaveEarned(b))} of ${fmtNum(b?.entitled)}`, sub: monthlyCreditHint(b) || (b?.year ? `Leave year ${b.year}` : 'This leave year'), icon: CalendarDays },
   { label: 'Used', value: fmtNum(b?.used), sub: 'Approved paid leave', icon: CheckCircle2 },
   { label: 'Pending', value: fmtNum(b?.pending), sub: 'Waiting for approval', icon: Hourglass, tone: +b?.pending > 0 ? 'warn' : undefined },
-  { label: 'Remaining', value: fmtNum(b?.remaining), sub: 'Paid days you can still take', icon: Wallet, tone: 'good' },
+  { label: 'Left', value: fmtNum(b?.remaining), sub: 'Paid days you can take now', icon: Wallet, tone: 'good' },
 ];
+// The one-line version under the tiles, with the leave year and how leave is added
+function BalanceSummary({ balance }) {
+  if (!balance) return null;
+  const hint = monthlyCreditHint(balance);
+  return <p className="hr-note hr-balance-summary">{balanceSummary(balance)}{balance.year ? ` · Leave year ${balance.year}` : ''}{hint ? `. ${hint}; anything beyond what is earned is unpaid.` : ''}</p>;
+}
 
 // ═════════════════════════════════════════════════════════════════
 // Employee
@@ -150,12 +176,12 @@ function RequestForm({ v, set, errors, balance, policy, holidayDates, onSubmit }
         {!home && validRange && (
           <div className="hr-count" aria-live="polite">
             <b>{fmtNum(days)}</b>
-            <span>{known ? `working day${days === 1 ? '' : 's'} of leave` : `day${days === 1 ? '' : 's'} (weekly offs and holidays could not be checked)`}{remaining != null ? ` · ${fmtNum(remaining)} paid day${remaining === 1 ? '' : 's'} left` : ''}</span>
+            <span>{known ? `working day${days === 1 ? '' : 's'} of leave` : `day${days === 1 ? '' : 's'} (weekly offs and holidays could not be checked)`}{remaining != null ? ` · ${fmtNum(remaining)} paid day${remaining === 1 ? '' : 's'} left of ${fmtNum(leaveEarned(balance))} earned so far` : ''}</span>
           </div>
         )}
         {!home && validRange && days === 0 && <Notice tone="info" icon={Info}>These dates are all weekly offs or holidays, so no leave is needed.</Notice>}
         {!home && validRange && unpaid > 0 && (
-          <Notice>This is more than your remaining balance: {fmtDays(unpaid)} would be unpaid leave and deducted from your salary.</Notice>
+          <Notice>This is more than the leave you have earned so far: {fmtDays(unpaid)} would be unpaid leave and deducted from your salary.{monthlyCreditHint(balance) ? ` ${monthlyCreditHint(balance)}.` : ''}</Notice>
         )}
       </div>
     </form>
@@ -240,7 +266,7 @@ function MyLeave() {
 
   const canCancel = r => r.status === 'PENDING' || (r.status === 'APPROVED' && r.fromDate > today);
   const requestBtn = <button type="button" className="mac-btn mac-btn-primary" onClick={openForm}><Plus size={15} /> Request leave or WFH</button>;
-  const subtitle = loading ? 'Loading…' : loadError ? 'Could not load' : `${fmtNum(balance?.remaining)} paid day${+balance?.remaining === 1 ? '' : 's'} left${balance?.year ? ` in ${balance.year}` : ''}`;
+  const subtitle = loading ? 'Loading…' : loadError ? 'Could not load' : `${fmtNum(balance?.remaining)} paid day${+balance?.remaining === 1 ? '' : 's'} left of ${fmtNum(leaveEarned(balance))} earned so far${balance?.year ? ` in ${balance.year}` : ''}`;
 
   return (
     <div>
@@ -251,6 +277,7 @@ function MyLeave() {
           : (
             <>
               <StatTiles items={balanceTiles(balance)} />
+              <BalanceSummary balance={balance} />
               <OfficeWfhDays days={officeDays} />
               <h2 className="section-title">My requests</h2>
               {requests.length === 0
@@ -358,7 +385,10 @@ function TeamLeave() {
       const active = people.filter(e => e.status === 'Active');
       setRequests([...reqs.map(asLeave), ...homes.map(asWfh)].sort(byNewest)); setEmps(active); setLoadError(null);
       setLoading(false);
-      loadBalances(active);
+      // One balance per person: every active employee plus anyone else who has a leave request.
+      const ids = new Map(active.map(e => [String(e.id), e]));
+      reqs.forEach(r => { if (r.employeeId && !ids.has(String(r.employeeId))) ids.set(String(r.employeeId), { id: r.employeeId }); });
+      loadBalances([...ids.values()]);
     } catch (e) { console.error(e); if (!quiet) setLoadError(e); setLoading(false); }
   }, [loadBalances]);
   useEffect(() => { load(); }, [load]);
@@ -452,16 +482,18 @@ function TeamLeave() {
               {tab === 'balances' && (emps.length === 0
                 ? <EmptyPanel icon={Wallet} title="No active employees" text="Leave balances appear here for every active employee." />
                 : (
+                  <>
+                  {monthlyCreditHint(Object.values(balances)[0]) && <p className="hr-note hr-balance-summary">{monthlyCreditHint(Object.values(balances)[0])} of the leave year. Left = earned so far − used − pending; anything beyond it is unpaid.</p>}
                   <div className="mac-card table-wrap">
                     <table className="data-table">
-                      <thead><tr><th>Employee</th><th className="num">Entitled</th><th className="num">Used</th><th className="num">Pending</th><th className="num">Remaining</th></tr></thead>
+                      <thead><tr><th>Employee</th><th className="num">Earned so far</th><th className="num">Used</th><th className="num">Pending</th><th className="num">Left</th></tr></thead>
                       <tbody>
                         {emps.map(e => {
                           const b = balances[e.id];
                           return (
                             <tr key={e.id}>
                               <td><div className="hr-person"><Avatar name={e.name} /><div><div className="cell-main">{e.name}</div><div className="cell-sub">{b?.year ? `Leave year ${b.year}` : e.role || '—'}</div></div></div></td>
-                              <td className="num">{b ? fmtNum(b.entitled) : '—'}</td>
+                              <td className="num">{b ? `${fmtNum(leaveEarned(b))} of ${fmtNum(b.entitled)}` : '—'}</td>
                               <td className="num">{b ? fmtNum(b.used) : '—'}</td>
                               <td className="num">{b ? fmtNum(b.pending) : '—'}</td>
                               <td className="num"><span className={b && +b.remaining <= 0 ? 'amount-out' : 'cell-main'}>{b ? fmtNum(b.remaining) : '—'}</span></td>
@@ -471,6 +503,7 @@ function TeamLeave() {
                       </tbody>
                     </table>
                   </div>
+                  </>
                 ))}
             </>
           )}
@@ -493,6 +526,7 @@ function TeamLeave() {
               <dt>{isWfh(decide.req) ? 'Days' : 'Working days'}</dt><dd>{fmtDays(decide.req.days)}</dd>
               {decide.req.reason && <><dt>Reason</dt><dd>{decide.req.reason}</dd></>}
             </dl>
+            {!isWfh(decide.req) && <BalanceLine balance={balances[decide.req.employeeId]} />}
             {decide.kind === 'approve' && isWfh(decide.req) && (
               <Notice tone="info" icon={Info}>On {decide.req.days > 1 ? 'these days' : 'this day'} {decide.req.employeeName} can punch in and out from anywhere, and attendance shows a WFH mark. Nothing is taken from the leave balance.</Notice>
             )}

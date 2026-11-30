@@ -770,6 +770,7 @@ const toDraft = p => ({
   officeStart: toHM(p?.officeStart), officeEnd: toHM(p?.officeEnd),
   lateAfterMinutes: String(p?.lateAfterMinutes ?? ''), halfDayBelowHours: String(p?.halfDayBelowHours ?? ''), fullDayHours: String(p?.fullDayHours ?? ''),
   paidLeavePerYear: String(p?.paidLeavePerYear ?? ''), leaveYearStartMonth: String(p?.leaveYearStartMonth ?? 4),
+  leaveCreditMonthly: !!p?.leaveCreditMonthly,
   attendanceStartDate: String(p?.attendanceStartDate ?? '').slice(0, 10),
   officeNetworks: (p?.officeNetworks || []).join('\n'),
 });
@@ -867,6 +868,7 @@ function RulesTab() {
         workingDays: draft.workingDays, officeStart: draft.officeStart, officeEnd: draft.officeEnd,
         lateAfterMinutes: n('lateAfterMinutes'), halfDayBelowHours: n('halfDayBelowHours'), fullDayHours: n('fullDayHours'),
         paidLeavePerYear: n('paidLeavePerYear'), leaveYearStartMonth: n('leaveYearStartMonth'),
+        leaveCreditMonthly: draft.leaveCreditMonthly,
         attendanceStartDate: draft.attendanceStartDate || null,
         officeNetworks: networkList(draft.officeNetworks),
         version: policy.version,
@@ -890,7 +892,7 @@ function RulesTab() {
           ['Working days', WEEKDAYS.filter(d => policy.workingDays?.includes(d)).map(d => WEEKDAY_LABEL[d]).join(' ') || 'None', `${7 - (policy.workingDays?.length || 0)} weekly off${7 - (policy.workingDays?.length || 0) === 1 ? '' : 's'}`],
           ['Office hours', `${fmtTime(policy.officeStart)} – ${fmtTime(policy.officeEnd)}`, +policy.lateAfterMinutes > 0 ? `Flexible start: up to ${policy.lateAfterMinutes} min later` : 'No flexible start'],
           ['Full day', `${fmtNum(policy.fullDayHours)} hours`, `Half day below ${fmtNum(policy.halfDayBelowHours)} hours`],
-          ['Paid leave', `${fmtNum(policy.paidLeavePerYear)} days a year`, `Year starts in ${MONTH_NAMES[(+policy.leaveYearStartMonth || 4) - 1]}`],
+          ['Paid leave', `${fmtNum(policy.paidLeavePerYear)} days a year`, `${policy.leaveCreditMonthly ? 'Added month by month · ' : ''}Year starts in ${MONTH_NAMES[(+policy.leaveYearStartMonth || 4) - 1]}`],
           ['Punching from the app', (policy.officeNetworks || []).length ? 'On' : 'Off', (policy.officeNetworks || []).length ? `${policy.officeNetworks.length} office address${policy.officeNetworks.length === 1 ? '' : 'es'}` : 'No office address entered'],
         ].map(([label, value, sub]) => (
           <div key={label} className="mac-card rule-now-card"><span>{label}</span><strong>{value}</strong><em>{sub}</em></div>
@@ -965,6 +967,10 @@ function RulesTab() {
             </select>
           </Field>
         </FormGrid>
+        <label className="hr-check"><input type="checkbox" checked={draft.leaveCreditMonthly} onChange={e => set('leaveCreditMonthly', e.target.checked)} /> Credit leave month by month ({fmtNum(draft.paidLeavePerYear || 0)} a year = {fmtNum((+draft.paidLeavePerYear || 0) / 12)} a month)</label>
+        <p className="hr-note">{draft.leaveCreditMonthly
+          ? "Each month of the leave year adds its share to everyone’s balance, so in the first month only one twelfth can be taken as paid leave. Anything beyond what has been added so far is unpaid."
+          : "The whole year’s paid leave is available from the first day of the leave year."}</p>
       </section>
 
       <EmailRule />

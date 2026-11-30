@@ -4,9 +4,14 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as Popover from '@radix-ui/react-popover';
-import { RiCheckDoubleLine, RiMenuLine, RiNotification3Line, RiSearchLine, RiTaskLine } from '@remixicon/react';
+import {
+  RiCalendarCheckLine, RiChat3Line, RiCheckDoubleLine, RiFlightTakeoffLine, RiMenuLine, RiNotification3Line, RiSearchLine,
+  RiTaskLine, RiUserLine, RiUserStarLine, RiWalletLine,
+} from '@remixicon/react';
 import { useLayout } from '../../contexts/LayoutContext';
 import { useNotifications } from '../../contexts/NotificationContext';
+import { useAuth } from '../../contexts/AuthContext';
+import { notificationTarget } from '../../lib/notificationLinks';
 import { Avatar } from '../ui/Avatar';
 import { Tooltip } from '../ui/Tooltip';
 import { Kbd, modKey } from '../ui/Kbd';
@@ -23,16 +28,23 @@ function fmtWhen(iso) {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
+// The icon of a notification row, by its type
+const TYPE_ICON = { task: RiTaskLine, chat: RiChat3Line, leave: RiFlightTakeoffLine, attendance: RiCalendarCheckLine, payroll: RiWalletLine, profile: RiUserLine, crm: RiUserStarLine, lead: RiUserStarLine };
+const iconOf = n => TYPE_ICON[String(n.type || '').toLowerCase().split('_')[0]] || (n.taskId ? RiTaskLine : RiNotification3Line);
+
 function NotificationBell() {
   const { notifications, unreadCount, markRead, markAllRead } = useNotifications() || {};
+  const { isPartner, isAccessAdmin, can } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const list = notifications || [];
 
+  // Every row: mark it read, and open the page it is about (in the same window, so it also
+  // works inside the phone app's web view). A type with no page just stays on the list.
   function openItem(n) {
     if (!n.read) markRead?.(n.id);
-    // open the issue it is about (Work page reads ?issue=)
-    if (n.taskId) { setOpen(false); navigate(`/tasks?issue=${n.taskId}`); }
+    const to = notificationTarget(n, { isPartner, isAccessAdmin, can });
+    if (to) { setOpen(false); navigate(to); }
   }
 
   return (
@@ -63,22 +75,21 @@ function NotificationBell() {
               <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
                 <span className="empty-icon" style={{ margin: 0 }}><RiNotification3Line size={20} /></span>
                 <div className="text-label-sm text-text-strong-950">You are all caught up</div>
-                <div className="text-paragraph-xs text-text-sub-600">New task assignments and mentions show up here.</div>
+                <div className="text-paragraph-xs text-text-sub-600">Tasks, chat, leave, attendance and payslip updates show up here.</div>
               </div>
             ) : list.map(n => {
-              const clickable = !n.read || !!n.taskId;
-              const Row = clickable ? 'button' : 'div';
+              const Icon = iconOf(n);
               return (
-                <Row key={n.id} {...(clickable ? { type: 'button', onClick: () => openItem(n) } : {})}
-                  className={`flex w-full gap-3 border-b border-stroke-soft-200 px-4 py-3 text-left outline-none transition-colors duration-150 last:border-b-0 ${clickable ? 'cursor-pointer hover:bg-bg-weak-50 focus-visible:bg-bg-weak-50' : ''} ${n.read ? '' : 'bg-primary-alpha-10'}`}>
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-alpha-10 text-primary-text"><RiTaskLine size={16} aria-hidden="true" /></span>
+                <button key={n.id} type="button" onClick={() => openItem(n)}
+                  className={`flex w-full cursor-pointer gap-3 border-b border-stroke-soft-200 px-4 py-3 text-left outline-none transition-colors duration-150 last:border-b-0 hover:bg-bg-weak-50 focus-visible:bg-bg-weak-50 ${n.read ? '' : 'bg-primary-alpha-10'}`}>
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-alpha-10 text-primary-text"><Icon size={16} aria-hidden="true" /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-label-sm text-text-strong-950">{n.title}</span>
                     {n.body && <span className="mt-0.5 block text-paragraph-xs text-text-sub-600">{n.body}</span>}
                     <span className="mt-1 block text-paragraph-xs text-text-soft-400">{fmtWhen(n.createdAt)}</span>
                   </span>
                   {!n.read && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary-base" aria-label="Unread" />}
-                </Row>
+                </button>
               );
             })}
           </div>

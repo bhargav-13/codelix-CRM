@@ -48,6 +48,16 @@ export const attendanceAPI = {
   scansOf: (employeeId, date) => list(http.get(`/attendance/${enc(employeeId)}/${enc(date)}/scans`)), // partner
 };
 
+// ─── Partners' own in / out (partners only) ──────────────────────
+// Only a record of who came when; it is never used for payroll.
+// today / punch → { now, mine: PartnerDay, partners: [PartnerDay] }
+// PartnerDay = { userId, name, date, punchIn, punchOut, workedMinutes } (office local date-times)
+export const partnerAttendanceAPI = {
+  today: () => http.get('/partner-attendance/today'),
+  punch: () => http.post('/partner-attendance/punch'),       // first of the day = in, later = out (moves the out time)
+  range: (from, to) => list(http.get(`/partner-attendance${query({ from, to })}`)), // newest first
+};
+
 // ─── Work-from-home requests ─────────────────────────────────────
 // Employee: create / mine / cancel (own only). Partner: list / approve / reject.
 // On an approved day the employee may punch from the app from anywhere, and the day is flagged.
@@ -242,6 +252,35 @@ export function fmtDays(n) {
   return `${Number.isInteger(v) ? v : v.toFixed(1)} day${v === 1 ? '' : 's'}`;
 }
 export const fmtNum = n => { const v = +n || 0; return Number.isInteger(v) ? String(v) : v.toFixed(1); };
+
+// ─── Leave balance wording ───────────────────────────────────────
+// Leave is credited month by month: `entitled` is the whole leave year, `earned` what has been
+// added so far, `remaining` = earned − used − pending. An older server sends no `earned`; then
+// the whole year counts as earned.
+export const leaveEarned = b => (b?.earned != null ? +b.earned : +b?.entitled || 0);
+// "Earned so far 8 of 12 · Used 1 · Pending 3 · Left 4"
+export const balanceSummary = b => (b
+  ? `Earned so far ${fmtNum(leaveEarned(b))} of ${fmtNum(b.entitled)} · Used ${fmtNum(b.used)} · Pending ${fmtNum(b.pending)} · Left ${fmtNum(b.remaining)}`
+  : '');
+// "Left: 4 of 8 earned (12 a year)"
+export const balanceLeftText = b => (b ? `Left: ${fmtNum(b.remaining)} of ${fmtNum(leaveEarned(b))} earned (${fmtNum(b.entitled)} a year)` : '');
+// "1 leave is added each month" — from the year's total, when it is credited monthly
+export function monthlyCreditHint(b) {
+  if (!b || b.earned == null || +b.earned >= +b.entitled) return '';
+  const perMonth = (+b.entitled || 0) / 12;
+  if (!(perMonth > 0)) return '';
+  return `${fmtNum(perMonth)} leave${perMonth === 1 ? ' is' : 's are'} added each month`;
+}
+// Paid / unpaid flag of a leave request, from what the server worked out (paidDays / unpaidDays).
+// → { text, tone: 'good' | 'warn' | 'bad' } or null when the request holds no days any more.
+export function paidFlag(req) {
+  if (!req || req.status === 'REJECTED' || req.status === 'CANCELLED') return null;
+  const paid = +req.paidDays || 0, unpaid = +req.unpaidDays || 0;
+  if (paid + unpaid <= 0) return null;
+  if (unpaid <= 0) return { text: 'Paid', tone: 'good' };
+  if (paid <= 0) return { text: 'Unpaid', tone: 'bad' };
+  return { text: `Partly paid · ${fmtNum(paid)} paid, ${fmtNum(unpaid)} unpaid`, tone: 'warn' };
+}
 
 const HM = /^(\d{1,2}):(\d{2})/;
 const asDate = v => { const d = v instanceof Date ? v : new Date(v); return Number.isNaN(d.getTime()) ? null : d; };

@@ -17,6 +17,7 @@ import FinanceOverview from '../components/dashboard/FinanceOverview';
 import { inr } from '../lib/money';
 import { IbcsBars } from '../components/charts/ibcs';
 import TodayAttendance from '../components/dashboard/TodayAttendance';
+import PartnerPunch from '../components/dashboard/PartnerPunch';
 
 const fmt = n => inr(n);
 const longDate = () => new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -163,6 +164,9 @@ export function DashboardView({ data, subtitle }) {
     <div>
       <Header title="Dashboard" subtitle={subtitle || longDate()} />
       <div className="page-body">
+
+        {/* My punch in / out and the other partners' today (a record only; hidden when not offered) */}
+        <PartnerPunch />
 
         {/* Headline tiles + profit & loss */}
         <div className="dash-top">

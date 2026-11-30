@@ -462,3 +462,35 @@
 
 .pay-date.is-off, .pay-date.is-off b { color: var(--bad); }
 .hr-cal-dow.is-off { color: var(--bad); }
+
+/* Leave: the person's balance on a request card, and the one-line balance under the tiles */
+.hr-req-balance { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-sm); color: var(--ink-2); padding: 8px 10px; border-radius: var(--r-sm, 8px); background: var(--surface-2); line-height: 1.45; }
+.hr-req-balance svg { flex-shrink: 0; margin-top: 2px; color: var(--ink-3, var(--ink-2)); }
+.hr-req-balance strong { color: var(--ink); font-weight: 600; }
+.hr-balance-summary { margin: -4px 0 12px; }
+
+/* Dashboard: a partner's own punch in / out (a record only, not payroll) */
+.pp-card { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px 24px; padding: 16px 20px; }
+.pp-me { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pp-icon { width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--ink-2); }
+.pp-icon.in { background: var(--good-soft); color: var(--good); }
+.pp-icon.done { background: var(--brand-soft); color: var(--brand); }
+.pp-me-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin-right: auto; }
+.pp-label { font-size: 12px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; }
+.pp-status { font-size: 16px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.pp-sub { font-size: 12.5px; }
+.pp-btn { min-height: 44px; padding: 0 20px; font-size: 15px; flex-shrink: 0; }
+.pp-again { flex-shrink: 0; }
+.pp-others { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pp-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; font-size: 13.5px; min-width: 0; }
+.pp-times { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.pp-foot { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 6px 12px; flex-wrap: wrap; font-size: 12.5px; padding-top: 10px; border-top: 1px solid var(--line); }
+.pp-week-link { display: inline-flex; align-items: center; gap: 4px; background: none; border: none; padding: 4px 0; font-size: 13px; cursor: pointer; }
+.pp-week { display: flex; flex-direction: column; gap: 14px; }
+.pp-week-date { font-size: 13px; font-weight: 600; color: var(--ink); margin: 0 0 6px; }
+@media (max-width: 640px) {
+  .pp-card { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; }
+  .pp-me { flex-wrap: wrap; }
+  .pp-btn { width: 100%; justify-content: center; }
+}
