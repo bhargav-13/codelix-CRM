@@ -103,6 +103,7 @@ export default function Header({ title, subtitle, actions }) {
   const { toggleSidebar } = useLayout();
   const { openPalette } = useShell();
   const meInfo = useMeSummary();
+  const { isSuperAdmin } = useAuth();
 
   return (
     <header className="page-header">
@@ -127,7 +128,8 @@ export default function Header({ title, subtitle, actions }) {
           <span>Search or jump to…</span>
           <Kbd>{modKey()} K</Kbd>
         </button>
-        <NotificationBell />
+        {/* the super admin gets no notifications (the server refuses them) */}
+        {!isSuperAdmin && <NotificationBell />}
         <UserMenu side="bottom" align="end">
           <button type="button" className="hdr-avatar" aria-label={`Account menu for ${meInfo.name}`}>
             <Avatar name={meInfo.name} src={meInfo.avatarUrl} size={32} title="" />

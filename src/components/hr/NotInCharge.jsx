@@ -35,8 +35,8 @@ export default function NotInCharge() {
       </div>
       <div className="empty-text">
         {names || managers == null
-          ? `Only ${many || managers == null ? 'they' : 'this partner'} can see and change the team’s attendance and decide correction requests. `
-          : 'Until a partner is put in charge, nobody can see or change the team’s attendance. '}
+          ? `Only ${many || managers == null ? 'they' : 'this partner'} can see the team’s attendance and decide correction requests. `
+          : 'Until a partner is put in charge, no partner can see the team’s attendance. '}
         {isAccessAdmin
           ? <>You can change this in <Link className="link" to="/access">Users &amp; access</Link>.</>
           : 'An access admin can change this in Users & access.'}

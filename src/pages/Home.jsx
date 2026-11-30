@@ -13,7 +13,8 @@ import { StatTiles, fmtMoney, fmtDate } from '../components/ui/kit';
 import { Notice } from '../components/hr/parts';
 import {
   attendanceAPI, leaveAPI, payrollAPI, holidaysAPI, correctionsAPI, bankChangesAPI,
-  statusMeta, fmtTime, fmtMinutes, fmtNum, todayIST, fmtDayLong, monthlyCreditHint, balanceSummary } from '../lib/hr';
+  statusMeta, fmtTime, fmtMinutes, fmtNum, todayIST, fmtDayLong, monthlyCreditHint, balanceSummary, dayByHand } from '../lib/hr';
+import { ByHandBadge, ByHandLine } from '../components/hr/ByHand';
 import { workTasks, isOverdue } from '../lib/work';
 import { CalendarCheck, CalendarDays, CheckCircle2, ClipboardList, Hourglass, Plane, ScanFace, Wallet } from 'lucide-react';
 import './HR.css';
@@ -104,7 +105,7 @@ export default function Home() {
             : !t ? <p className="hr-note">Today’s attendance could not be loaded.</p>
             : (
               <div className="hr-today-facts">
-                <div className="hr-fact"><span>Status</span><span><Badge color={STATUS_BADGE[m.tone] || 'gray'}>{m.label}</Badge></span></div>
+                <div className="hr-fact"><span>Status</span><span><Badge color={STATUS_BADGE[m.tone] || 'gray'}>{m.label}</Badge><ByHandBadge hand={dayByHand(t)} /></span></div>
                 <div className="hr-fact"><span>In</span><span>{fmtTime(t.punchIn)}</span></div>
                 <div className="hr-fact"><span>Out</span><span>{fmtTime(t.punchOut)}</span></div>
                 <div className="hr-fact"><span>Worked</span><span>{t.punchIn ? fmtMinutes(t.workedMinutes) : '—'}</span></div>
@@ -112,6 +113,7 @@ export default function Home() {
             )}
           {t && !t.punchIn && !t.reason && <Notice tone="info" icon={ScanFace}>Not scanned in yet — scan your face on the office device when you arrive.</Notice>}
           {t?.reason && <Notice tone="info" icon={CalendarCheck}>{t.reason}.</Notice>}
+          <ByHandLine hand={dayByHand(t)} />
         </section>
 
         <StatTiles items={tiles} />

@@ -1,12 +1,14 @@
-// Partner Hours (partners only). A partner comes and goes at any time on any day and may punch
-// in and out several times a day; every in → out is a session and its hours count. This page is
-// the punch card, the hours by day / week / month for any start and end date, and the sessions
-// themselves, which any partner may add, change or remove by hand for any partner.
+// Partner Hours. A partner comes and goes at any time on any day and may punch in and out several
+// times a day; every in → out is a session and its hours count. This page is the punch card, the
+// hours by day / week / month for any start and end date, and the sessions themselves.
+// A partner punches for themselves and reads the rest. Only the super admin (a separate login,
+// not a partner) can add, change or remove a session by hand, and every such session — and every
+// figure that includes one — carries the "By hand" mark with who did it.
 // Only a record of who was in when — it never reaches payroll.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   RiAddLine, RiCalendarCheckLine, RiDeleteBinLine, RiDownload2Line, RiHistoryLine, RiHourglassLine, RiInformationLine,
-  RiLoginBoxLine, RiLoginCircleLine, RiLogoutBoxRLine, RiLogoutCircleRLine, RiPencilLine, RiTimeLine, RiTrophyLine,
+  RiLoginBoxLine, RiLoginCircleLine, RiLogoutBoxRLine, RiLogoutCircleRLine, RiPencilLine, RiTeamLine, RiTimeLine, RiTrophyLine,
 } from '@remixicon/react';
 import Header from '../components/layout/Header';
 import Badge from '../components/ui/Badge';
@@ -17,8 +19,11 @@ import { IbcsCard } from '../components/charts/ibcs';
 import StackedHours from '../components/charts/StackedHours';
 import { Chips, EmptyPanel, ErrorPanel, Field, FormGrid, SkeletonRows, useToast } from '../components/ui/kit';
 import { Notice, TabBar } from '../components/hr/parts';
+import { ByHandBadge, ByHandLegend, ByHandMark } from '../components/hr/ByHand';
+import { useAuth } from '../contexts/AuthContext';
 import {
   partnerAttendanceAPI, partnerMyStatus, partnerOtherStatus, partnerSessionMinutes, fmtTime, toHM, todayIST,
+  sessionByHand, partnerDayByHand, partnerDayHandText,
 } from '../lib/hr';
 import {
   PRESETS, presetRange, rangeProblem, analyse, hoursTable, tableCsv, fmtHours, fmtTimeOfDay, dayLabel, spanLabel, daysInRange,
@@ -44,7 +49,7 @@ function PunchCard({ data, now, busy, onPunch }) {
       <div className="ph-punch-me">
         <span className={`pp-icon ${status.state === 'in' ? 'in' : status.state === 'out' ? 'done' : ''}`}><RiTimeLine size={22} aria-hidden="true" /></span>
         <div className="ph-punch-text">
-          <span className="pp-label">My day</span>
+          <span className="pp-label">My day <ByHandBadge hand={partnerDayByHand(mine)} showBy /></span>
           <strong className="ph-punch-status" aria-live="polite">{status.text}</strong>
           {status.sub && <span className="faint ph-punch-sub">{status.sub}</span>}
         </div>
@@ -56,23 +61,55 @@ function PunchCard({ data, now, busy, onPunch }) {
       {sessions.length > 0 && (
         <ul className="ph-chips" aria-label="My sessions today">
           {sessions.map(s => (
-            <li key={s.id} className={`ph-chip ${s.punchOut ? '' : 'is-open'}`}>
+            <li key={s.id} className={`ph-chip ${s.punchOut ? '' : 'is-open'} ${sessionByHand(s) ? 'is-hand' : ''}`}>
               {toHM(s.punchIn)}–{s.punchOut ? toHM(s.punchOut) : 'now'}<b>{fmtHours(partnerSessionMinutes(s, now))}</b>
+              <ByHandMark hand={sessionByHand(s)} />
             </li>
           ))}
         </ul>
       )}
       <div className="ph-others">
         <span className="pp-label">Other partners now</span>
-        {others.length === 0 ? <span className="faint pp-sub">No other partners</span> : (
-          <ul className="ph-others-list">
-            {others.map(p => {
-              const st = partnerOtherStatus(p, now);
-              return <li key={p.userId}><span className={`hr-dot ${st.state === 'in' ? 'good' : 'mute'}`} aria-hidden="true" /><span className="cell-main">{p.name}</span><span className="pp-times">{st.text}</span></li>;
-            })}
-          </ul>
-        )}
+        {others.length === 0 ? <span className="faint pp-sub">No other partners</span> : <PartnersNow partners={others} now={now} />}
       </div>
+    </section>
+  );
+}
+
+// Each partner's status now. A partner whose hours today include a by-hand session carries the pencil.
+function PartnersNow({ partners, now }) {
+  return (
+    <ul className="ph-others-list">
+      {partners.map(p => {
+        const st = partnerOtherStatus(p, now);
+        return (
+          <li key={p.userId}>
+            <span className={`hr-dot ${st.state === 'in' ? 'good' : 'mute'}`} aria-hidden="true" />
+            <span className="cell-main">{p.name}</span>
+            <ByHandMark hand={partnerDayByHand(p)} label={`${p.name}: ${partnerDayHandText(p)}`} />
+            <span className="pp-times">{st.text}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// The super admin is not a partner: no day of its own and nothing to punch. It sees who is in now.
+function PartnersNowCard({ data, now }) {
+  const partners = data.partners || [];
+  const inNow = partners.filter(p => partnerOtherStatus(p, now).state === 'in').length;
+  return (
+    <section className="mac-card ph-punch" aria-label="Partners now">
+      <div className="ph-punch-me">
+        <span className={`pp-icon ${inNow ? 'in' : ''}`}><RiTeamLine size={22} aria-hidden="true" /></span>
+        <div className="ph-punch-text">
+          <span className="pp-label">Partners now</span>
+          <strong className="ph-punch-status" aria-live="polite">{partners.length === 0 ? 'No partners yet' : `${inNow} of ${partners.length} in`}</strong>
+          <span className="faint ph-punch-sub">Partners punch for themselves. You add or change a session by hand below.</span>
+        </div>
+      </div>
+      {partners.length > 0 && <div className="ph-others"><PartnersNow partners={partners} now={now} /></div>}
     </section>
   );
 }
@@ -136,7 +173,7 @@ function SessionForm({ form, partners, today, onClose, onSaved }) {
           <Field label="Out" required={!(editing && form.open)} error={errors.punchOut} hint={editing && form.open ? 'Still in. Leave empty to keep the session open.' : undefined}>
             {id => <input id={id} className="mac-input" type="time" value={v.punchOut} onChange={e => set('punchOut', e.target.value)} />}
           </Field>
-          <Field label="Note" span={2} hint="Optional. Your name is saved with the change.">
+          <Field label="Note" span={2} hint="Optional. The session is marked “By hand” with your name wherever it is shown.">
             {id => <input id={id} className="mac-input" type="text" maxLength={300} value={v.note} onChange={e => set('note', e.target.value)} placeholder="e.g. Forgot to punch out" />}
           </Field>
         </FormGrid>
@@ -145,7 +182,8 @@ function SessionForm({ form, partners, today, onClose, onSaved }) {
   );
 }
 
-function SessionsList({ sessions, now, onEdit, onDelete }) {
+// `canEdit`: the super admin. Partners read the list.
+function SessionsList({ sessions, now, canEdit, onEdit, onDelete }) {
   const [limit, setLimit] = useState(40);
   // whole days only: a day is never cut in half by the "show more" limit
   const all = [];
@@ -167,18 +205,18 @@ function SessionsList({ sessions, now, onEdit, onDelete }) {
             <h3 className="ph-day-head"><span>{dayLabel(g.date)}</span><span className="faint">{fmtHours(g.items.reduce((sum, s) => sum + s.minutes, 0))}</span></h3>
             <ul className="ph-sessions">
               {g.items.map(s => (
-                <li key={s.id} className="ph-session">
+                <li key={s.id} className={`ph-session ${canEdit ? '' : 'is-readonly'}`}>
                   <span className="cell-main ph-session-name">{s.name}</span>
                   <span className="ph-session-times">{fmtTime(s.punchIn)} – {s.open ? <Badge color="green" dot>still in</Badge> : fmtTime(s.punchOut)}</span>
                   <span className="ph-session-dur">{fmtHours(s.open ? partnerSessionMinutes(s, now) : s.minutes)}{s.open ? ' so far' : ''}</span>
                   <span className="ph-session-tags">
-                    {s.editedBy && <Badge color="orange" icon={RiPencilLine}>edited by {s.editedBy}</Badge>}
+                    <ByHandBadge hand={sessionByHand(s)} showBy />
                     {s.note && <span className="ph-session-note" title={s.note}>“{s.note}”</span>}
                   </span>
-                  <span className="ph-session-actions">
+                  {canEdit && <span className="ph-session-actions">
                     <button type="button" className="mac-btn mac-btn-ghost ph-mini" onClick={() => onEdit(s)} aria-label={`Edit ${s.name}’s session at ${fmtTime(s.punchIn)} on ${dayLabel(s.date)}`}><RiPencilLine size={14} aria-hidden="true" />Edit</button>
                     <button type="button" className="mac-btn mac-btn-ghost ph-mini is-danger" onClick={() => onDelete(s)} aria-label={`Delete ${s.name}’s session at ${fmtTime(s.punchIn)} on ${dayLabel(s.date)}`}><RiDeleteBinLine size={14} aria-hidden="true" />Delete</button>
-                  </span>
+                  </span>}
                 </li>
               ))}
             </ul>
@@ -204,6 +242,9 @@ function downloadCsv(name, text) {
 
 export default function PartnerHours() {
   const toast = useToast();
+  // Only the super admin adds, changes or removes a session by hand. It is not a partner: no punch card.
+  const { isSuperAdmin } = useAuth();
+  const canEdit = isSuperAdmin;
   // today, my day and every partner's status now — plus the server's clock
   const [data, setData] = useState(null);
   const [dataError, setDataError] = useState(null);
@@ -317,7 +358,7 @@ export default function PartnerHours() {
     downloadCsv(`partner-hours_${whoId ? whoName.replace(/\s+/g, '-').toLowerCase() : 'everyone'}_${range.from}_to_${range.to}_by-${group}.csv`, tableCsv(table));
     toast.success('CSV downloaded');
   }
-  const startAdd = () => setForm({ userId: whoId || String(data?.mine?.userId || ''), date: today, punchIn: '', punchOut: '', note: '' });
+  const startAdd = () => setForm({ userId: whoId || '', date: today, punchIn: '', punchOut: '', note: '' });
   const startEdit = s => setForm({ id: s.id, userId: s.userId, name: s.name, date: s.date, open: s.open, punchIn: toHM(s.punchIn), punchOut: toHM(s.punchOut), note: s.note || '' });
   async function remove() {
     await partnerAttendanceAPI.removeSession(removing.id);
@@ -331,6 +372,7 @@ export default function PartnerHours() {
       <div className="page-body ph">
         {dataError && !data ? <ErrorPanel title="Could not load today" error={dataError} onRetry={loadToday} />
           : !data ? <SkeletonRows rows={2} />
+          : isSuperAdmin ? <PartnersNowCard data={data} now={clock.now} />
           : <PunchCard data={data} now={clock.now} busy={punching} onPunch={punch} />}
 
         <section className="mac-card ph-controls" aria-label="Range">
@@ -381,14 +423,19 @@ export default function PartnerHours() {
                     <table className="data-table ph-table">
                       <thead><tr>{table.head.map((h, i) => <th key={h} scope="col" className={i ? 'num' : ''}>{h}</th>)}</tr></thead>
                       <tbody>
-                        {table.rows.map(r => (
-                          <tr key={r[0]}>{r.map((c, i) => (i === 0 ? <th key={i} scope="row">{c}</th> : <td key={i} className={`num ${c === '—' ? 'is-none' : ''} ${i === r.length - 1 && people.length > 1 ? 'is-total' : ''}`}>{c}</td>))}</tr>
+                        {table.rows.map((r, ri) => (
+                          <tr key={r[0]}>{r.map((c, i) => (i === 0 ? <th key={i} scope="row">{c}</th> : (
+                            <td key={i} className={`num ${c === '—' ? 'is-none' : ''} ${i === r.length - 1 && people.length > 1 ? 'is-total' : ''} ${table.hand[ri][i] ? 'is-hand' : ''}`}>
+                              {table.hand[ri][i] && <ByHandMark hand={{ by: table.hand[ri][i] }} label={`Includes time entered by hand by ${table.hand[ri][i]}`} />}{c}
+                            </td>
+                          )))}</tr>
                         ))}
                       </tbody>
                       <tfoot><tr>{table.foot.map((c, i) => (i === 0 ? <th key={i} scope="row">{c}</th> : <td key={i} className="num">{c}</td>))}</tr></tfoot>
                     </table>
                   </div>
                 )}
+                {anyHours && <ByHandLegend what="Includes time entered or changed by hand. The CSV names who, in its last column." />}
               </section>
 
               <section className="mac-card hr-card" aria-label="Sessions">
@@ -397,19 +444,19 @@ export default function PartnerHours() {
                     <h2 className="section-title">Sessions</h2>
                     <p className="hr-note">{whoName} · {rangeText} · {plural(result.sessions.length, 'session')}, newest first</p>
                   </div>
-                  <button type="button" className="mac-btn mac-btn-primary" onClick={startAdd}><RiAddLine size={16} aria-hidden="true" />Add session</button>
+                  {canEdit && <button type="button" className="mac-btn mac-btn-primary" onClick={startAdd}><RiAddLine size={16} aria-hidden="true" />Add session</button>}
                 </div>
                 {result.sessions.length === 0
-                  ? <EmptyPanel icon={RiHistoryLine} title="No sessions in this range" text="Punch in above, or add a session by hand for a visit that was not punched." />
-                  : <SessionsList key={`${rangeKey}|${whoId}`} sessions={result.sessions} now={clock.now} onEdit={startEdit} onDelete={setRemoving} />}
+                  ? <EmptyPanel icon={RiHistoryLine} title="No sessions in this range" text={canEdit ? 'Add a session by hand for a visit that was not punched.' : 'Punch in above. A visit that was not punched can be added by the super admin.'} />
+                  : <SessionsList key={`${rangeKey}|${whoId}`} sessions={result.sessions} now={clock.now} canEdit={canEdit} onEdit={startEdit} onDelete={setRemoving} />}
               </section>
             </>
           )}
-        <p className="hr-note ph-foot"><RiInformationLine size={14} aria-hidden="true" />Partner hours are only a record of who was in when. They are never used for payroll, and any partner can add or correct a session.</p>
+        <p className="hr-note ph-foot"><RiInformationLine size={14} aria-hidden="true" />Partner hours are only a record of who was in when. They are never used for payroll. Only the super admin can add or change a session by hand.</p>
       </div>
 
-      {form && <SessionForm form={form} partners={partners} today={today} onClose={() => setForm(null)} onSaved={() => { setForm(null); refresh(); }} />}
-      <ConfirmDialog isOpen={!!removing} onClose={() => setRemoving(null)} onConfirm={remove}
+      {canEdit && form && <SessionForm form={form} partners={partners} today={today} onClose={() => setForm(null)} onSaved={() => { setForm(null); refresh(); }} />}
+      <ConfirmDialog isOpen={canEdit && !!removing} onClose={() => setRemoving(null)} onConfirm={remove}
         title="Delete this session?" confirmLabel="Delete session"
         message={removing ? `${removing.name}, ${dayLabel(removing.date)}, ${fmtTime(removing.punchIn)} – ${removing.open ? 'still in' : fmtTime(removing.punchOut)} (${fmtHours(removing.minutes)}). Its hours are taken off the totals. This cannot be undone.` : ''} />
     </div>

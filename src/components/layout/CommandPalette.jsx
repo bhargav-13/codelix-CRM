@@ -26,7 +26,7 @@ function rank(item, words, q) {
 
 function PaletteBody({ onClose }) {
   const navigate = useNavigate();
-  const { logout, person: mine } = useAuth();
+  const { logout, person: mine, isSuperAdmin } = useAuth();
   const { people } = usePeople();
   const sections = useNavSections();
   const { collapsed, toggleCollapsed, openChangePassword } = useShell();
@@ -41,7 +41,8 @@ function PaletteBody({ onClose }) {
       ...sections.flatMap(s => s.items.map(i => ({ key: `page:${i.to}`, title: i.label, sub: s.title, keywords: i.keywords, icon: i.icon, run: go(i.to) }))),
       { key: 'page:/profile', title: 'My profile', sub: 'Account', keywords: 'me account photo details settings', icon: RiUserLine, run: go('/profile') },
     ];
-    const persons = people.filter(p => p.active !== false).map(p => {
+    // the super admin has only its two pages: no people to jump to
+    const persons = isSuperAdmin ? [] : people.filter(p => p.active !== false).map(p => {
       const isMe = !!mine && mine.kind === p.kind && String(mine.id) === String(p.id);
       return {
         key: `person:${p.kind}:${p.id}`, title: p.name || 'Unknown', sub: [roleLabel(p), p.email].filter(Boolean).join(' · '),
@@ -66,7 +67,7 @@ function PaletteBody({ onClose }) {
       { title: 'People', items: pick(persons, words.length ? 8 : 5) },
       { title: 'Actions', items: pick(actions, 6) },
     ].filter(g => g.items.length);
-  }, [sections, people, mine, query, collapsed, navigate, toggleCollapsed, openChangePassword, logout]);
+  }, [sections, people, mine, isSuperAdmin, query, collapsed, navigate, toggleCollapsed, openChangePassword, logout]);
 
   const flat = useMemo(() => groups.flatMap(g => g.items), [groups]);
   const active = Math.min(sel, Math.max(0, flat.length - 1));
@@ -97,7 +98,7 @@ function PaletteBody({ onClose }) {
         <RiSearchLine size={20} aria-hidden="true" />
         <input
           autoFocus value={query} onChange={e => { setQuery(e.target.value); setSel(0); }} onKeyDown={onKeyDown}
-          placeholder="Search or jump to…" aria-label="Search pages, people and actions"
+          placeholder="Search or jump to…" aria-label={isSuperAdmin ? 'Search pages and actions' : 'Search pages, people and actions'}
           role="combobox" aria-expanded="true" aria-controls={`${baseId}-list`} aria-autocomplete="list"
           aria-activedescendant={flat.length ? optionId(active) : undefined}
           autoComplete="off" autoCorrect="off" spellCheck={false}
@@ -107,7 +108,7 @@ function PaletteBody({ onClose }) {
 
       <div ref={listRef} id={`${baseId}-list`} role="listbox" aria-label="Results" className="cmdk-list">
         {flat.length === 0 && (
-          <div className="cmdk-empty">Nothing matches <strong style={{ color: 'var(--ink)' }}>“{query.trim()}”</strong>. Try a page name or a person.</div>
+          <div className="cmdk-empty">Nothing matches <strong style={{ color: 'var(--ink)' }}>“{query.trim()}”</strong>. Try a page name{isSuperAdmin ? '' : ' or a person'}.</div>
         )}
         {groups.map(g => (
           <div key={g.title} role="group" aria-label={g.title}>

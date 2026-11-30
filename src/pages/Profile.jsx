@@ -53,7 +53,7 @@ function validate(f) {
 }
 
 export default function Profile() {
-  const { me, user, person, isPartner, logout, refreshMe } = useAuth();
+  const { me, user, person, isPartner, isEmployee, isSuperAdmin, logout, refreshMe } = useAuth();
   const { openChangePassword } = useShell();
   const toast = useToast();
 
@@ -160,7 +160,7 @@ export default function Profile() {
 
   const name = form.fullName.trim() || profile.fullName || me?.fullName || 'Your name';
   const email = profile.email || me?.email || user?.email || '';
-  const role = roleName(profile.role ?? me?.role, isPartner ? 'Partner' : 'Employee');
+  const role = roleName(profile.role ?? me?.role, isPartner ? 'Partner' : isSuperAdmin ? 'Super admin' : 'Employee');
   const hasPhoto = !!profile.avatarUrl;
   const publicPath = person?.id ? personPath(person) : null;
 
@@ -239,7 +239,7 @@ export default function Profile() {
                 ]} />
               </ProfileCard>
 
-              {!isPartner && <BankDetailsCard />}
+              {isEmployee && <BankDetailsCard />}
 
               <ProfileCard icon={RiShieldKeyholeLine} title="Security" sub="Your password and this device's session.">
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

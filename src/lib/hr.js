@@ -33,8 +33,9 @@ export const attendanceAPI = {
   punch: () => http.post('/attendance/punch'),
   today: () => http.get('/attendance/today'),                 // own day record + reason (day off) + serverTime
   mine: month => http.get(`/attendance/me${query({ month })}`), // { month, days, summary }
-  team: month => list(http.get(`/attendance${query({ month })}`)), // partner: [{ employeeId, employeeName, days, summary }]
+  team: month => list(http.get(`/attendance${query({ month })}`)), // partner in charge / super admin: [{ employeeId, employeeName, days, summary }]
   forEmployee: (employeeId, month) => http.get(`/attendance/${enc(employeeId)}${query({ month })}`),
+  // Correcting a day by hand and removing the correction: the super admin only.
   // body: { punchIn: "HH:mm"|null, punchOut: "HH:mm"|null, status?: PRESENT|HALF_DAY|ABSENT, note }
   correct: (employeeId, date, { punchIn, punchOut, status, note }) => {
     const body = { punchIn: punchIn || null, punchOut: punchOut || null, note };
@@ -48,7 +49,7 @@ export const attendanceAPI = {
   scansOf: (employeeId, date) => list(http.get(`/attendance/${enc(employeeId)}/${enc(date)}/scans`)), // partner
 };
 
-// ─── Partner Hours (partners only) ───────────────────────────────
+// ─── Partner Hours (partners, and the super admin who enters sessions by hand) ──
 // A partner comes and goes at any time, any day, any number of times a day. Every in → out is a
 // session; the hours are only a record and never reach payroll. Times are office local date-times.
 // today / punch → { now, mine: PartnerDay, partners: [PartnerDay] }
@@ -59,7 +60,7 @@ export const partnerAttendanceAPI = {
   today: () => http.get('/partner-attendance/today'),
   punch: () => http.post('/partner-attendance/punch'),       // in when nothing is open, out when a session is open
   range: (from, to) => list(http.get(`/partner-attendance${query({ from, to })}`)), // only days with sessions; max 400 days
-  // By hand, any partner for any partner. punchIn / punchOut are "HH:mm" on `date`.
+  // By hand: the super admin only (the server refuses everyone else). punchIn / punchOut are "HH:mm" on `date`.
   addSession: ({ userId, date, punchIn, punchOut, note }) =>
     http.post('/partner-attendance/sessions', { userId, date, punchIn, punchOut, note: note || null }),
   updateSession: (id, { date, punchIn, punchOut, note }) =>
@@ -414,6 +415,35 @@ export function daySummary(rows, date) {
   out.off = out.total > 0 && offCount === out.total;
   return out;
 }
+
+// ─── "Entered by hand" ───────────────────────────────────────────
+// Only the super admin may enter or change a punch by hand, and every such record says so wherever
+// it is shown (see components/hr/ByHand.jsx). These helpers pull the facts out of a record:
+//   an employee's day  → corrected, correctedBy, correctedAt, correctionNote (older servers: note)
+//   a partner session  → editedBy (empty when the partner punched it themselves), note
+// → null when the record was not touched by hand, else { by, at, note }.
+export const dayByHand = day => (day?.corrected || day?.source === 'CORRECTION'
+  ? { by: day.correctedBy || '', at: day.correctedAt || '', note: day.correctionNote || day.note || '' } : null);
+export const sessionByHand = s => (s?.editedBy ? { by: s.editedBy, at: s.editedAt || '', note: s.note || '' } : null);
+// A partner's day: the by-hand facts of its sessions rolled into one, or null when every session was punched.
+export function partnerDayByHand(day) {
+  const hand = (day?.sessions || []).map(sessionByHand).filter(Boolean);
+  if (!hand.length) return null;
+  return { by: [...new Set(hand.map(h => h.by))].join(', '), at: '', note: hand.length === 1 ? hand[0].note : '' };
+}
+// "Today’s hours include a session entered by hand by Super admin" — '' when every session was punched
+export function partnerDayHandText(day) {
+  const h = partnerDayByHand(day);
+  return h ? `Today’s hours include a session entered by hand${h.by ? ` by ${h.by}` : ''}${h.note ? ` · “${h.note}”` : ''}` : '';
+}
+// "1 Dec 2026, 10:05 am" in office time
+export const fmtDateTime = v => {
+  const d = asDate(v);
+  return d ? d.toLocaleString('en-IN', { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }) : '';
+};
+// "Entered by hand by Super admin · 24 Nov 2026, 6:12 pm · “Forgot to punch out”"
+export const byHandText = h => (!h ? '' : [`Entered by hand${h.by ? ` by ${h.by}` : ''}`, fmtDateTime(h.at), h.note ? `“${h.note}”` : ''].filter(Boolean).join(' · '));
+export const ONLY_SUPER_ADMIN = 'Only the super admin can change a punch by hand.';
 
 // Payroll totals: what the server sent, else the sum of the lines.
 const TOTAL_KEYS = ['gross', 'unpaidDeduction', 'advanceRecovery', 'bonus', 'otherDeduction', 'net', 'alreadyPaid', 'payable'];

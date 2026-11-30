@@ -60,12 +60,20 @@ const EMPLOYEE_NAV = [
   ] },
 ];
 
+// The super admin's whole app: the two pages where it enters or changes punches by hand.
+const SUPER_ADMIN_NAV = [
+  { title: 'Punches', items: [
+    { icon: RiCalendarCheckLine, label: 'Attendance', to: '/attendance', keywords: 'employees punch correct present absent late team' },
+    { icon: RiTimeLine, label: 'Partner Hours', to: '/partner-hours', keywords: 'partners sessions hours add edit who is in' },
+  ] },
+];
+
 // The sections this person may see.
 export function useNavSections() {
-  const { isEmployee, isAccessAdmin, can } = useAuth();
-  return useMemo(() => (isEmployee ? EMPLOYEE_NAV : PARTNER_NAV)
+  const { isEmployee, isSuperAdmin, isAccessAdmin, can } = useAuth();
+  return useMemo(() => (isSuperAdmin ? SUPER_ADMIN_NAV : isEmployee ? EMPLOYEE_NAV : PARTNER_NAV)
     .map(s => ({ ...s, items: s.items.filter(i => (isEmployee ? i.always || i.modules.some(m => can(m)) : !i.adminOnly || isAccessAdmin)) }))
-    .filter(s => s.items.length > 0), [isEmployee, isAccessAdmin, can]);
+    .filter(s => s.items.length > 0), [isEmployee, isSuperAdmin, isAccessAdmin, can]);
 }
 
 // "bhargav.codelix@gmail.com" → "Bhargav"
@@ -76,9 +84,9 @@ function nameFromEmail(email = '') {
 
 // Who is signed in, ready to show: { name, role, email, avatarUrl }
 export function useMeSummary() {
-  const { user, me, isEmployee, employeeData, displayName } = useAuth();
+  const { user, me, isEmployee, isSuperAdmin, employeeData, displayName } = useAuth();
   const name = me?.fullName || (isEmployee ? employeeData?.name : displayName) || displayName || nameFromEmail(user?.email) || 'Account';
-  const role = isEmployee ? (me?.jobTitle || employeeData?.role || 'Employee') : (me?.jobTitle || 'Partner');
+  const role = isSuperAdmin ? 'Super admin' : isEmployee ? (me?.jobTitle || employeeData?.role || 'Employee') : (me?.jobTitle || 'Partner');
   return { name, role, email: me?.email || user?.email || '', avatarUrl: me?.avatarUrl || null };
 }
 

@@ -49,7 +49,7 @@ const EMPLOYEE_MODULES = [
 ];
 
 function AppContent() {
-  const { user, loading, hasAccess, isEmployee, isAccessAdmin, mustChangePassword, can } = useAuth();
+  const { user, loading, hasAccess, isEmployee, isSuperAdmin, isAccessAdmin, mustChangePassword, can } = useAuth();
 
   if (loading) return <CodelixLoader />;
   if (!user) return <Login />;
@@ -60,6 +60,24 @@ function AppContent() {
 
   // Temporary password from an access admin → must be replaced first
   if (mustChangePassword) return <ChangePassword />;
+
+  // ── Super admin: a slim app. Only Attendance and Partner Hours (where it enters or changes
+  // punches by hand), its own profile and password. No notifications or chat: the server refuses
+  // them, so their providers are not mounted and nothing is asked for.
+  if (isSuperAdmin) {
+    return (
+      <Layout>
+        <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route path="/attendance"    element={<Attendance />} />
+          <Route path="/partner-hours" element={<PartnerHours />} />
+          <Route path="/profile"       element={<Profile />} />
+          <Route path="*"              element={<Navigate to="/attendance" replace />} />
+        </Routes>
+        </Suspense>
+      </Layout>
+    );
+  }
 
   // ── Employee: only the modules they were granted ──────────────────
   if (isEmployee) {

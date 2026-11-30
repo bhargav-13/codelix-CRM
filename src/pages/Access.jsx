@@ -7,6 +7,7 @@ import { Avatar, Chips, Drawer, EmptyPanel, ErrorPanel, RowMenu, SkeletonRows, T
 import { employeesDB, auditDB } from '../lib/db';
 import { MODULES, TEMPLATES, normalizePerms, togglePerm, samePerms, matchTemplate, permSummary, accessDB, attendanceManagersOf, nameList } from '../lib/access';
 import { useAuth } from '../contexts/AuthContext';
+import SuperAdminLogin from '../components/hr/SuperAdminLogin';
 import './Access.css';
 import { Trash2, KeyRound, Copy, CheckCheck, ShieldOff, History, Power, RefreshCw, AlertTriangle, CalendarCheck, SearchX, Users } from 'lucide-react';
 
@@ -320,7 +321,7 @@ export default function Access() {
       : { title: 'Stop managing user access', label: 'Turn off', message: cSelf
         ? 'Turn this off for yourself? You will no longer be able to open Users & Access, and another partner who manages access will have to turn it back on.'
         : `${cName} will no longer be able to create logins, reset passwords or change what each person can open.` },
-    attendance: { title: 'No longer in charge of attendance', label: 'Turn off', message: `${cSelf ? 'You' : cName} will no longer see the team's attendance, correct it or decide correction requests.${
+    attendance: { title: 'No longer in charge of attendance', label: 'Turn off', message: `${cSelf ? 'You' : cName} will no longer see the team's attendance or decide correction requests.${
       inCharge.length <= 1 && inCharge.some(m => m.userId === confirm?.login?.userId) ? ' Nobody else is in charge, so correction requests will reach no one until you choose another partner.' : ''}` },
     requirepw: { title: 'Require new password', label: 'Require new password', danger: false, message: cSelf
       ? 'Require a new password for yourself? You will be signed out, and must choose a new password when you sign in again.'
@@ -355,14 +356,16 @@ export default function Access() {
           {!loginsError && (inCharge.length > 0 ? (
             <div className="acc-strip info" role="status">
               <CalendarCheck size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-              <span>In charge of attendance: {nameList(inCharge.map(m => m.name))}. {inCharge.length === 1 ? 'Only this partner sees the team’s attendance, corrects it and decides correction requests.' : 'Only these partners see the team’s attendance, correct it and decide correction requests.'} Open a partner below to change this.</span>
+              <span>In charge of attendance: {nameList(inCharge.map(m => m.name))}. {inCharge.length === 1 ? 'Only this partner sees the team’s attendance and decides correction requests.' : 'Only these partners see the team’s attendance and decide correction requests.'} Open a partner below to change this. A punch is changed by hand only by the super admin.</span>
             </div>
           ) : (
             <div className="acc-strip" role="alert">
               <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-              <span>Nobody is in charge of attendance. No partner can see or correct the team's attendance, and employees' correction requests reach no one. Open a partner below and switch on "In charge of attendance".</span>
+              <span>Nobody is in charge of attendance. No partner can see the team's attendance, and employees' correction requests reach no one. Open a partner below and switch on "In charge of attendance".</span>
             </div>
           ))}
+
+          <SuperAdminLogin />
 
           <Toolbar search={search} onSearch={setSearch} placeholder="Search people"
             right={filtering ? <><span>{list.length} of {people.length}</span><button className="mac-btn mac-btn-ghost" onClick={() => { setSearch(''); setFilter('all'); }}>Clear</button></> : null}>
@@ -445,7 +448,7 @@ export default function Access() {
               <Switch checked={!!sel.login.isAttendanceManager} disabled={busy === 'attendance'} aria-labelledby="acc-att-label" aria-describedby="acc-att-note"
                 onCheckedChange={next => toggleAttendanceManager(sel.login, next)} />
             </div>
-            <p className="acc-note" id="acc-att-note">Sees the team's attendance, corrects it and decides employees' correction requests. The other partners do not. {
+            <p className="acc-note" id="acc-att-note">Sees the team's attendance and decides employees' correction requests. The other partners do not. Only the super admin can change a punch by hand. {
               inCharge.length ? `In charge now: ${nameList(inCharge.map(m => m.name))}.` : 'Nobody is in charge now.'}</p>
           </section>
         </>}

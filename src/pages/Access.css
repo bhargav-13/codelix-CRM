@@ -5,6 +5,24 @@
 .acc-strip > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .acc-strip button { border: none; background: none; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; padding: 0 2px; flex-shrink: 0; }
 
+/* The super admin login card */
+.acc-super { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
+.acc-super-head { display: flex; align-items: flex-start; gap: 12px; }
+.acc-super-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); flex-shrink: 0; }
+.acc-super-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.acc-super-title .acc-note { margin: 0; max-width: 72ch; }
+.acc-super-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 24px; margin: 0; }
+.acc-super-facts dt { font-size: var(--fs-xs); color: var(--ink-3); }
+.acc-super-facts dd { margin: 2px 0 0; font-size: var(--fs-md); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+.acc-super .acc-note { margin: 0; }
+@media (max-width: 640px) {
+  .acc-super { padding: 16px; }
+  .acc-super-head { flex-wrap: wrap; }
+  .acc-super-title { flex-basis: calc(100% - 52px); order: 1; }
+  .acc-super-head > .badge { order: 2; margin-left: 52px; }
+  .acc-super .acc-actions .mac-btn { flex: 1 1 100%; justify-content: center; }
+}
+
 .acc-person { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .acc-person > div { min-width: 0; }
 .acc-person .cell-main, .acc-person .cell-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

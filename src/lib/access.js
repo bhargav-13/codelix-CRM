@@ -81,11 +81,19 @@ export const accessDB = {
     return row && typeof row === 'object' ? loginRow(row) : null;
   },
   // Partners only: whether this partner is in charge of the employees' attendance (sees the team's
-  // attendance, corrects it, decides correction requests). Any number of partners may be. Resolves to the saved login row.
+  // attendance and decides correction requests; only the super admin corrects a day by hand). Any number of partners may be. Resolves to the saved login row.
   setAttendanceManager: async (userId, isAttendanceManager) => {
     const row = await http.put(`/users/${userId}/attendance-manager`, { isAttendanceManager: !!isAttendanceManager });
     return row && typeof row === 'object' ? loginRow(row) : null;
   },
+  // The super admin login: the one separate login that may enter or change a punch by hand.
+  // → { exists, email, active }. A saved password is never sent back.
+  getSuperAdmin: () => http.get('/access/super-admin'),
+  // Creates it, or changes its ID (email) and/or password. The password is needed the first time
+  // (at least 8 characters); left out later, it stays as it is. A new password signs the super admin
+  // out, and saving also switches a switched-off login on again.
+  setSuperAdmin: ({ email, password }) => http.put('/access/super-admin', password ? { email, password } : { email }),
+  disableSuperAdmin: () => http.del('/access/super-admin'),
   // The person keeps their password but must choose a new one at their next sign-in.
   requirePasswordChange: async userId => { await http.post(`/users/${userId}/require-password-change`); },
   getPermissions: async userId => normalizePerms(await http.get(`/users/${userId}/permissions`)),

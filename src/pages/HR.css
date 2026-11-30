@@ -98,7 +98,9 @@
 .hr-cell { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: none; border-radius: 8px; font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; position: relative; transition: transform 120ms ease; }
 .hr-cell:hover { transform: scale(1.1); }
 .hr-cell:focus-visible { outline: none; box-shadow: var(--shadow-focus-ring); }
-.hr-cell.is-corrected::after { content: ''; position: absolute; top: 2px; right: 2px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+/* a day entered or changed by hand: the orange dot in the corner (the same orange as the By hand pencil) */
+.hr-cell.is-corrected::after, .hr-swatch.is-corrected::after { content: ''; position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--color-orange-500); box-shadow: 0 0 0 1.5px var(--surface); }
+.hr-swatch.is-corrected { position: relative; }
 
 /* ── Rules ── */
 .hr-days { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -492,3 +494,22 @@
   .pp-me { flex-wrap: wrap; }
   .pp-btn { width: 100%; justify-content: center; }
 }
+
+/* ── "Entered by hand" (components/hr/ByHand.jsx): one look everywhere, the orange pencil ── */
+.by-hand { cursor: help; white-space: nowrap; }
+.by-hand:focus-visible, .by-hand-mark:focus-visible { outline: none; box-shadow: var(--shadow-focus-ring); }
+.pp-label:has(.by-hand) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.pp-label .by-hand { text-transform: none; letter-spacing: 0; }
+.by-hand-mark { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: var(--color-orange-500); color: #fff; flex-shrink: 0; vertical-align: -3px; cursor: help; }
+.by-hand-line { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); box-shadow: inset 3px 0 0 var(--color-orange-500); font-size: var(--fs-sm); font-weight: 600; line-height: 1.45; }
+.by-hand-line > svg { flex-shrink: 0; margin-top: 2px; }
+.by-hand-line > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.by-hand-legend { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--ink-2); }
+.hr-cal-hand { display: inline-flex; align-items: center; gap: 3px; align-self: flex-start; margin-top: 2px; padding: 1px 6px; border-radius: var(--r-pill); background: var(--color-orange-500); color: #fff; font-size: 10px; font-weight: 700; line-height: 14px; white-space: nowrap; }
+.hr-now-names .by-hand-mark { width: 13px; height: 13px; margin-left: 3px; vertical-align: -2px; }
+.hr-now-names .by-hand-mark svg { width: 9px; height: 9px; }
+.att-readonly { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 500; line-height: 1.45; }
+.att-readonly > svg { flex-shrink: 0; margin-top: 2px; }
+/* in a calendar day there is room for the pencil only; the legend spells it out */
+.hr-cal-day .hr-cal-hand { padding: 2px 5px; }
+.hr-cal-day .hr-cal-hand > span { display: none; }

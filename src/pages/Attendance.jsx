@@ -14,7 +14,7 @@ import {
   attendanceAPI, holidaysAPI, policyAPI, correctionsAPI, leaveMeta, dayTone, isWeeklyOff, loadWeeklyOffs,
   statusMeta, LEGEND, WEEKDAYS, WEEKDAY_LABEL, MONTH_NAMES,
   fmtMinutes, fmtNum, fmtTime, toHM, fmtClock, fmtLongDate, fmtDayLong, dateIST, todayIST, addDays,
-  currentMonth, monthLabel, monthDates, weekdayOf, dayOfMonth, daySummary,
+  currentMonth, monthLabel, monthDates, weekdayOf, dayOfMonth, daySummary, dayByHand, byHandText, ONLY_SUPER_ADMIN,
 } from '../lib/hr';
 import { MonthNav, Notice, TabBar } from '../components/hr/parts';
 import AttendanceAnalytics from '../components/hr/AttendanceAnalytics';
@@ -22,19 +22,22 @@ import HolidayCalendar from '../components/hr/HolidayCalendar';
 import CorrectionRequests from '../components/hr/CorrectionRequests';
 import PayableDays from '../components/hr/PayableDays';
 import NotInCharge from '../components/hr/NotInCharge';
+import { ByHandBadge, ByHandLegend, ByHandLine, ByHandMark } from '../components/hr/ByHand';
 import { employeesDB, settingsDB } from '../lib/db';
-import { Home, Wifi, WifiOff, AlertTriangle, CheckCircle2, Edit2, Info, LayoutGrid, LogIn, LogOut, ScanFace, Table2, Timer, Users } from 'lucide-react';
+import { Home, Wifi, WifiOff, CheckCircle2, Edit2, Info, LayoutGrid, Lock, LogIn, LogOut, Pencil, ScanFace, Table2, Timer, Users } from 'lucide-react';
 import { mailAPI } from '../lib/mail';
 import './HR.css';
 
 const STATUS_BADGE = { present: 'green', late: 'orange', half: 'purple', absent: 'red', leave: 'blue', holiday: 'gray', off: 'gray', none: 'gray', untracked: 'gray' };
 const StatusBadge = ({ status }) => { const m = statusMeta(status); return <Badge color={STATUS_BADGE[m.tone] || 'gray'}>{m.label}</Badge>; };
 
-function Legend() {
+// `cells`: the legend of a grid of small squares, where "by hand" is the orange corner dot.
+function Legend({ cells = false }) {
   return (
-    <div className="hr-legend" aria-label="What the colours mean">
+    <div className="hr-legend" aria-label="What the colours and marks mean">
       {LEGEND.map(s => { const m = statusMeta(s); return <span key={s}><span className={`hr-swatch hr-s-${m.tone}`} aria-hidden="true">{m.short}</span>{m.legend || m.label}</span>; })}
       <span><span className="hr-cal-wfh" aria-hidden="true"><Home size={11} />WFH</span>Work from home (approved)</span>
+      {cells ? <ByHandLegend cell /> : <span><span className="hr-cal-hand" aria-hidden="true"><Pencil size={10} /><span>By hand</span></span>Entered or changed by hand</span>}
     </div>
   );
 }
@@ -67,15 +70,15 @@ function DayFacts({ day, holidayName }) {
   return (
     <>
       <dl className="kv">
-        <dt>Status</dt><dd><StatusBadge status={day.status} /></dd>
+        <dt>Status</dt><dd style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}><StatusBadge status={day.status} /><ByHandBadge hand={dayByHand(day)} /></dd>
         {holidayName && <><dt>Holiday</dt><dd>{holidayName}</dd></>}
         <dt>Punch in</dt><dd>{fmtTime(day.punchIn)}</dd>
         <dt>Punch out</dt><dd>{fmtTime(day.punchOut)}</dd>
         <dt>Worked</dt><dd>{day.punchIn ? fmtMinutes(day.workedMinutes) : '—'}</dd>
       </dl>
       {day.status === 'NOT_TRACKED' && <Notice tone="info" icon={Info}>This day is before attendance started here, so it is paid in full and never counts as an absence.</Notice>}
-      {day.missingPunchOut && <Notice>No punch out was recorded, so this day counts as a half day. If you worked the full day, ask the partner in charge of attendance to correct it.</Notice>}
-      {day.corrected && <Notice tone="info" icon={Edit2}>Corrected{day.correctedBy ? ` by ${day.correctedBy}` : ''}{day.correctionNote ? ` — “${day.correctionNote}”` : ''}</Notice>}
+      {day.missingPunchOut && <Notice>No punch out was recorded, so this day counts as a half day. If the full day was worked, a correction request puts it right.</Notice>}
+      <ByHandLine hand={dayByHand(day)} />
     </>
   );
 }
@@ -116,7 +119,7 @@ function TodayCard({ today, now, policy, holidayName, net, punching, onPunch }) 
         <div className="hr-clock" aria-label="Office time">{fmtClock(clock)}</div>
         <div className="hr-clock-date">{fmtLongDate(clock)}{policy?.officeStart ? ` · Office hours ${fmtTime(policy.officeStart)} – ${fmtTime(policy.officeEnd)}${+policy.lateAfterMinutes > 0 ? `, come in up to ${policy.lateAfterMinutes} min later and leave that much later` : ''}` : ''}</div>
         <div className="hr-today-facts">
-          <div className="hr-fact"><span>Status</span><span><StatusBadge status={today.status} />{atHome && <Badge color="purple" icon={Home}>WFH</Badge>}</span></div>
+          <div className="hr-fact"><span>Status</span><span><StatusBadge status={today.status} />{atHome && <Badge color="purple" icon={Home}>WFH</Badge>}<ByHandBadge hand={dayByHand(today)} /></span></div>
           <div className="hr-fact"><span>In</span><span>{fmtTime(today.punchIn)}</span></div>
           <div className="hr-fact"><span>Out</span><span>{fmtTime(today.punchOut)}</span></div>
           {dayEnds && <div className="hr-fact"><span>{today.punchOut ? 'Full day was until' : 'Your day ends at'}</span><span>{fmtTime(dayEnds)}</span></div>}
@@ -157,8 +160,9 @@ function TodayCard({ today, now, policy, holidayName, net, punching, onPunch }) 
             : 'Scan your face on the office device when you arrive. It shows up here within a minute or two.'}
         </p>
       </div>
-      {(reason || (kind === 'in' && dayEnds) || leftEarly || today.status === 'LATE' || today.status === 'HALF_DAY' || (kind === 'in' && halfBelow > 0 && live < halfBelow)) && (
+      {(reason || dayByHand(today) || (kind === 'in' && dayEnds) || leftEarly || today.status === 'LATE' || today.status === 'HALF_DAY' || (kind === 'in' && halfBelow > 0 && live < halfBelow)) && (
         <div className="hr-today-notes">
+          <ByHandLine hand={dayByHand(today)} />
           {reason && <Notice tone="info" icon={Info}>{reason}</Notice>}
           {kind === 'in' && dayEnds && <Notice tone="info" icon={Info}>You came in at {fmtTime(today.punchIn)}, so a full day of {fmtNum(policy.fullDayHours)} hours ends at {fmtTime(dayEnds)}.</Notice>}
           {leftEarly && today.status !== 'HALF_DAY' && <Notice>You worked {fmtMinutes(today.workedMinutes)}, which is {fmtMinutes(fullMinutes - today.workedMinutes)} short of a full day of {fmtNum(policy.fullDayHours)} hours.</Notice>}
@@ -188,10 +192,11 @@ function MonthCalendar({ month, days, today, holidayNames, selected, onSelect })
         return (
           <button key={date} type="button" className={`hr-cal-day hr-s-${dayTone(day?.status, date)} ${date === today ? 'is-today' : ''}`}
             aria-pressed={selected === date} onClick={() => onSelect(date)}
-            aria-label={`${fmtDayLong(date)}: ${m.label}${day?.workFromHome ? ', work from home' : ''}${day?.punchIn ? `, in ${fmtTime(day.punchIn)}` : ''}${day?.punchOut ? `, out ${fmtTime(day.punchOut)}` : ''}`}>
+            aria-label={`${fmtDayLong(date)}: ${m.label}${day?.workFromHome ? ', work from home' : ''}${day?.punchIn ? `, in ${fmtTime(day.punchIn)}` : ''}${day?.punchOut ? `, out ${fmtTime(day.punchOut)}` : ''}${dayByHand(day) ? `. ${byHandText(dayByHand(day))}` : ''}`}>
             <span className="hr-cal-num">{dayOfMonth(date)}</span>
             {tag && <span className="hr-cal-tag">{tag}</span>}
-            {(day?.corrected || day?.missingPunchOut) && <span className="hr-cal-flag" aria-hidden="true" />}
+            {day?.missingPunchOut && !dayByHand(day) && <span className="hr-cal-flag" aria-hidden="true" />}
+            {dayByHand(day) && <span className="hr-cal-hand" title={byHandText(dayByHand(day))}><Pencil size={10} aria-hidden="true" /><span>By hand</span></span>}
             {day?.workFromHome && <span className="hr-cal-wfh" title="Work from home"><Home size={11} aria-hidden="true" />WFH</span>}
           </button>
         );
@@ -450,6 +455,8 @@ const OVERRIDES = [['', 'Work it out from the times'], ['PRESENT', 'Present'], [
 function TodayStrip({ rows, date }) {
   const s = daySummary(rows, date);
   const names = list => list.map(p => p.name).join(', ');
+  // each name, with the pencil after it when that person's day was entered or changed by hand
+  const marked = list => list.map((p, i) => <span key={p.id}>{i > 0 && ', '}{p.name}<ByHandMark hand={dayByHand(p.day)} label={`${p.name}: ${byHandText(dayByHand(p.day))}`} /></span>);
   const boxes = [
     ['good', 'In', s.in, s.off ? 'Office is closed today' : 'Nobody has scanned in yet'],
     ['warn', 'Late', s.late, 'Nobody is late'],
@@ -461,7 +468,7 @@ function TodayStrip({ rows, date }) {
       {boxes.map(([tone, label, list, empty]) => (
         <div key={label} className="hr-now-box">
           <div className="hr-now-top"><span className={`hr-dot ${tone}`} aria-hidden="true" /><span className="hr-now-n">{list.length}</span><span className="hr-now-l">{label}</span></div>
-          <div className="hr-now-names" title={names(list) || undefined}>{names(list) || empty}</div>
+          <div className="hr-now-names" title={names(list) || undefined}>{list.length ? marked(list) : empty}</div>
         </div>
       ))}
     </div>
@@ -474,7 +481,7 @@ function cellTip(row, day, holidayName) {
   if (day.punchIn) bits.push(`${fmtTime(day.punchIn)} – ${day.punchOut ? fmtTime(day.punchOut) : 'no punch out'}`);
   if (day.punchIn && day.workedMinutes) bits.push(fmtMinutes(day.workedMinutes));
   if (day.workFromHome) bits.push('work from home');
-  if (day.corrected) bits.push('corrected');
+  if (dayByHand(day)) bits.push(byHandText(dayByHand(day)));
   return `${row.employeeName} · ${fmtDayLong(day.date)} · ${bits.join(' · ')}`;
 }
 
@@ -523,7 +530,7 @@ function TeamGrid({ month, rows, today, holidayNames, focusId, onPick }) {
                   return (
                     <td key={date} className={colClass(date)}>
                       <Tooltip content={tip} delay={150}>
-                        <button type="button" className={`hr-cell hr-s-${dayTone(day.status, date)} ${day.corrected ? 'is-corrected' : ''} ${day.workFromHome ? 'is-wfh' : ''}`} aria-label={tip} onClick={() => onPick(row, day)}>{dayTone(day.status, date) === 'off' ? '–' : m.short}</button>
+                        <button type="button" className={`hr-cell hr-s-${dayTone(day.status, date)} ${dayByHand(day) ? 'is-corrected' : ''} ${day.workFromHome ? 'is-wfh' : ''}`} aria-label={tip} onClick={() => onPick(row, day)}>{dayTone(day.status, date) === 'off' ? '–' : m.short}</button>
                       </Tooltip>
                     </td>
                   );
@@ -545,7 +552,8 @@ function TeamGrid({ month, rows, today, holidayNames, focusId, onPick }) {
 }
 
 // One card per person: the day in focus (today, or the last day of an earlier month), the month's
-// totals and every day of the month as a small square. A square opens that day for correction.
+// totals and every day of the month as a small square. A square opens that day (the super admin
+// corrects it there; the partner in charge reads it). A by-hand day carries the orange corner dot.
 function TeamCards({ month, rows, today, holidayNames, focusId, onPick }) {
   const dates = useMemo(() => monthDates(month), [month]);
   const focusDate = month === today.slice(0, 7) ? today : dates[dates.length - 1];
@@ -571,7 +579,7 @@ function TeamCards({ month, rows, today, holidayNames, focusId, onPick }) {
                 <h3>{row.employeeName}</h3>
                 <p>{focusDate === today ? 'Today' : fmtDate(focusDate)}{+sum.notTracked > 0 ? ` · ${fmtNum(sum.notTracked)} days not tracked` : ''}</p>
               </div>
-              <span className="att-card-tags">{day?.workFromHome && <Badge color="purple" icon={Home}>WFH</Badge>}{day ? <StatusBadge status={day.status} /> : <Badge color="gray">No record</Badge>}</span>
+              <span className="att-card-tags"><ByHandBadge hand={dayByHand(day)} />{day?.workFromHome && <Badge color="purple" icon={Home}>WFH</Badge>}{day ? <StatusBadge status={day.status} /> : <Badge color="gray">No record</Badge>}</span>
             </header>
 
             <dl className="att-card-day">
@@ -602,7 +610,7 @@ function TeamCards({ month, rows, today, holidayNames, focusId, onPick }) {
                 const tip = cellTip(row, d, holidayNames.get(date));
                 return (
                   <Tooltip key={date} content={tip} delay={150}>
-                    <button type="button" className={`hr-cell att-strip-cell hr-s-${dayTone(d.status, date)} ${d.corrected ? 'is-corrected' : ''} ${d.workFromHome ? 'is-wfh' : ''} ${date === today ? 'is-today' : ''}`} aria-label={tip} onClick={() => onPick(row, d)}>{dayOfMonth(date)}</button>
+                    <button type="button" className={`hr-cell att-strip-cell hr-s-${dayTone(d.status, date)} ${dayByHand(d) ? 'is-corrected' : ''} ${d.workFromHome ? 'is-wfh' : ''} ${date === today ? 'is-today' : ''}`} aria-label={tip} onClick={() => onPick(row, d)}>{dayOfMonth(date)}</button>
                   </Tooltip>
                 );
               })}
@@ -614,7 +622,8 @@ function TeamCards({ month, rows, today, holidayNames, focusId, onPick }) {
   );
 }
 
-function TeamTab({ focusId }) {
+// `canEdit`: the super admin. Everyone else who sees the team (the partner in charge) reads the day.
+function TeamTab({ focusId, canEdit }) {
   const toast = useToast();
   const [today] = useState(todayIST);
   const [month, setMonth] = useState(currentMonth);
@@ -706,7 +715,7 @@ function TeamTab({ focusId }) {
           <button type="button" className={layout === 'cards' ? 'active' : ''} aria-pressed={layout === 'cards'} onClick={() => setLayout('cards')}><LayoutGrid size={15} /> Cards</button>
           <button type="button" className={layout === 'grid' ? 'active' : ''} aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')}><Table2 size={15} /> Month table</button>
         </div>
-        <Legend />
+        <Legend cells />
       </div>
 
       {loading ? <SkeletonRows rows={6} />
@@ -717,7 +726,7 @@ function TeamTab({ focusId }) {
 
       <Drawer isOpen={!!edit} onClose={() => { if (!confirmRemove) closeEdit(); }} width={480}
         title={edit ? `${edit.row.employeeName}` : ''} subtitle={edit ? fmtDayLong(edit.day.date) : ''}
-        footer={edit && !future && <>
+        footer={edit && !future && canEdit && <>
           {edit.day.corrected && <button type="button" className="mac-btn mac-btn-danger" style={{ marginRight: 'auto' }} onClick={() => setConfirmRemove(true)} disabled={saving}>Remove correction</button>}
           <button type="button" className="mac-btn mac-btn-secondary" onClick={closeEdit} disabled={saving}>Cancel</button>
           <button type="submit" form="att-fix-form" className="mac-btn mac-btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save correction'}</button>
@@ -729,7 +738,8 @@ function TeamTab({ focusId }) {
               <DayFacts day={edit.day} holidayName={holidayNames.get(edit.day.date)} />
               {!future && <DayScans load={partnerScans} date={edit.day.date} />}
             </section>
-            {future ? <Notice tone="info" icon={Info}>This day has not happened yet, so there is nothing to correct.</Notice> : (
+            {!canEdit ? <p className="att-readonly"><Lock size={15} aria-hidden="true" /><span>{ONLY_SUPER_ADMIN}</span></p>
+              : future ? <Notice tone="info" icon={Info}>This day has not happened yet, so there is nothing to correct.</Notice> : (
               <form id="att-fix-form" onSubmit={e => { e.preventDefault(); saveCorrection(); }} noValidate>
                 <FormSection title="Correct this day">
                   <FormGrid>
@@ -748,7 +758,7 @@ function TeamTab({ focusId }) {
                       <textarea className="mac-input" rows={3} value={edit.note} onChange={e => setField('note', e.target.value)} placeholder="e.g. Forgot to punch out — left at 7 pm" />
                     </Field>
                   </FormGrid>
-                  <p className="hr-note">Times are office time. The correction is saved with your name and can be removed later.</p>
+                  <p className="hr-note">Times are office time. The day is then marked “By hand” with your name, the time and this reason wherever it is shown, and the correction can be removed later.</p>
                 </FormSection>
               </form>
             )}
@@ -991,29 +1001,36 @@ function RulesTab() {
 // The team's attendance, its analytics and the correction requests belong to the partners in
 // charge of attendance. Any other partner is told who that is and keeps the holidays and the
 // rules; the team endpoints are not called for them at all (the server would refuse).
+// Only the super admin can change a punch by hand: it sees the same team view with the
+// correction form in the day sheet, and the partner in charge reads the day there.
 function TeamAttendance() {
-  const { isAttendanceManager } = useAuth();
+  const { isAttendanceManager, isSuperAdmin } = useAuth();
+  const seesTeam = isAttendanceManager || isSuperAdmin;
   const [params] = useSearchParams();
   const focusId = params.get('employee');
   const [picked, setTab] = useState('');
   const [pending, setPending] = useState(0);
   useEffect(() => {
-    if (!isAttendanceManager) return;
+    if (!seesTeam) return;
     correctionsAPI.list('PENDING').then(l => setPending(l.length)).catch(e => console.error(e));
-  }, [isAttendanceManager]);
-  const tabs = isAttendanceManager
-    ? [['team', 'Team'], ['analytics', 'Analytics'], ['requests', pending ? `Requests (${pending})` : 'Requests'], ['holidays', 'Holidays'], ['rules', 'Rules']]
+  }, [seesTeam]);
+  const requests = ['requests', pending ? `Requests (${pending})` : 'Requests'];
+  // The super admin: the team, the requests and the holidays to read. Analytics, the rules and
+  // editing holidays need endpoints it is refused, so they are not offered (and never asked for).
+  const tabs = isSuperAdmin ? [['team', 'Team'], requests, ['holidays', 'Holidays']]
+    : isAttendanceManager ? [['team', 'Team'], ['analytics', 'Analytics'], requests, ['holidays', 'Holidays'], ['rules', 'Rules']]
     : [['holidays', 'Holidays'], ['rules', 'Rules']];
   const tab = tabs.some(([k]) => k === picked) ? picked : tabs[0][0];
   return (
     <div>
-      <Header title="Attendance" subtitle={isAttendanceManager ? 'Who is in, the month at a glance, analytics, requests, holidays and rules' : 'Holidays and the rules everyone follows'} />
+      <Header title="Attendance" subtitle={isSuperAdmin ? 'Who is in, the month at a glance, and correcting a punch by hand'
+        : isAttendanceManager ? 'Who is in, the month at a glance, analytics, requests, holidays and rules' : 'Holidays and the rules everyone follows'} />
       <div className="page-body">
-        {!isAttendanceManager && <NotInCharge />}
+        {!seesTeam && <NotInCharge />}
         <TabBar label="Attendance sections" value={tab} onChange={setTab} tabs={tabs} />
-        {tab === 'team' && <TeamTab focusId={focusId} />}
+        {tab === 'team' && <TeamTab focusId={focusId} canEdit={isSuperAdmin} />}
         {tab === 'analytics' && <AttendanceAnalytics />}
-        {tab === 'holidays' && <HolidayCalendar />}
+        {tab === 'holidays' && <HolidayCalendar readOnly={isSuperAdmin} />}
         {tab === 'rules' && <RulesTab />}
         {tab === 'requests' && <CorrectionRequests onCount={setPending} />}
       </div>
@@ -1025,8 +1042,8 @@ export default function Attendance() {
   // Weekly offs come from the policy; read once so every calendar on the page can colour them.
   const [, setOffsReady] = useState(false);
   useEffect(() => { loadWeeklyOffs().then(() => setOffsReady(true)); }, []);
-  const { isPartner } = useAuth();
-  return isPartner ? <TeamAttendance /> : <MyAttendance />;
+  const { isPartner, isSuperAdmin } = useAuth();
+  return isPartner || isSuperAdmin ? <TeamAttendance /> : <MyAttendance />;
 }
 
 // Pure views — exported so they can be rendered with sample data

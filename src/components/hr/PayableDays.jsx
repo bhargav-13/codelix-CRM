@@ -5,7 +5,8 @@ import { useMemo, useState } from 'react';
 import Badge from '../ui/Badge';
 import Kpis from '../crm/Kpis';
 import { fmtMoney } from '../ui/kit';
-import { isWeeklyOff, statusMeta, fmtMinutes, fmtNum, fmtTime, WEEKDAY_LABEL, weekdayOf, dayOfMonth, monthLabel } from '../../lib/hr';
+import { isWeeklyOff, statusMeta, fmtMinutes, fmtNum, fmtTime, WEEKDAY_LABEL, weekdayOf, dayOfMonth, monthLabel, dayByHand } from '../../lib/hr';
+import { ByHandBadge, ByHandLegend } from './ByHand';
 import { CalendarCheck, CalendarX, IndianRupee, TrendingUp } from 'lucide-react';
 
 const TONE = { present: 'green', late: 'orange', half: 'purple', absent: 'red', leave: 'blue', holiday: 'gray', off: 'gray', none: 'gray', untracked: 'gray' };
@@ -83,7 +84,7 @@ export default function PayableDays({ month, days, summary, today, salary }) {
                   <td>{d.punchIn ? fmtTime(d.punchIn) : <span className="faint">—</span>}</td>
                   <td>{d.punchOut ? fmtTime(d.punchOut) : d.punchIn && !future ? <span className="pay-miss">{isToday ? 'Not yet' : 'Missing'}</span> : <span className="faint">—</span>}</td>
                   <td className="num">{d.workedMinutes ? fmtMinutes(d.workedMinutes) : <span className="faint">—</span>}</td>
-                  <td className="pay-why">{reason(d, unpaid, isToday, future)}{d.workFromHome ? ' · from home' : ''}{d.corrected ? ' · corrected' : ''}</td>
+                  <td className="pay-why">{reason(d, unpaid, isToday, future)}{d.workFromHome ? ' · from home' : ''}{dayByHand(d) && <> <ByHandBadge hand={dayByHand(d)} /></>}</td>
                   <td className="num">{future ? <span className="faint">—</span> : <span className={`pay-chip ${paid >= 1 ? 'full' : paid > 0 ? 'half' : 'none'}`}>{paid >= 1 ? '1' : paid > 0 ? fmtNum(paid) : '0'}</span>}</td>
                   <td className="num">{running == null ? <span className="faint">—</span> : fmtNum(running)}</td>
                   {perDay > 0 && <td className="num">{future ? <span className="faint">—</span> : money(perDay * paid)}</td>}
@@ -108,6 +109,7 @@ export default function PayableDays({ month, days, summary, today, salary }) {
           {showAll ? 'Hide the days still to come' : `Show the ${hidden} day${hidden === 1 ? '' : 's'} still to come`}
         </button>
       )}
+      {rows.some(r => dayByHand(r.d)) && <ByHandLegend />}
       <p className="hr-note">These are the days payroll will pay for. The final salary can also include a bonus or a deduction a partner adds when the month is closed.</p>
     </section>
   );

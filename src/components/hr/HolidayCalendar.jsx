@@ -1,5 +1,7 @@
 // Holidays as a year calendar. Click a day to make it a holiday, click a holiday to rename or
 // remove it. Weekly offs (from the rules) are shaded so it is clear which days already are off.
+// `readOnly` (the super admin, who may read holidays but not change them): the same calendar and
+// list, with nothing to add, rename or remove.
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { useToast, SkeletonRows, ErrorPanel, Field, fmtDate } from '../ui/kit';
@@ -41,7 +43,7 @@ function Month({ year, index, byDate, offDays, today, selected, onPick }) {
   );
 }
 
-export default function HolidayCalendar() {
+export default function HolidayCalendar({ readOnly = false }) {
   const toast = useToast();
   const [today] = useState(todayIST);
   const [year, setYear] = useState(() => +todayIST().slice(0, 4));
@@ -79,7 +81,7 @@ export default function HolidayCalendar() {
   function pick(date) {
     setSelected(date); setError('');
     setName(byDate.get(date)?.name || '');
-    requestAnimationFrame(() => inputRef.current?.focus());
+    if (!readOnly) requestAnimationFrame(() => inputRef.current?.focus());
   }
   function changeYear(by) { setSelected(null); setName(''); setYear(y => y + by); }
 
@@ -131,7 +133,12 @@ export default function HolidayCalendar() {
 
       <aside className="hol-side">
         <section className="mac-card hol-card">
-          {selected ? (
+          {selected && readOnly ? (
+            <div className="hol-sel">
+              <span className="hol-sel-day">{dayOfMonth(selected)}</span>
+              <div><strong>{fmtDayLong(selected)}</strong><span>{current ? `Holiday: ${current.name}` : offDays.has(weekdayOf(selected)) ? 'Weekly off' : 'A working day'} · {whenText(selected, today)}</span></div>
+            </div>
+          ) : selected ? (
             <form onSubmit={save} noValidate>
               <div className="hol-sel">
                 <span className="hol-sel-day">{dayOfMonth(selected)}</span>
@@ -156,7 +163,7 @@ export default function HolidayCalendar() {
             <div className="hol-empty">
               <span className="empty-icon"><CalendarPlus size={22} /></span>
               <strong>Click any day</strong>
-              <span>to make it a holiday. Click a holiday to rename or remove it.</span>
+              <span>{readOnly ? 'to see whether it is a holiday. Holidays are set by the partners.' : 'to make it a holiday. Click a holiday to rename or remove it.'}</span>
             </div>
           )}
         </section>

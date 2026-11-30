@@ -6,6 +6,8 @@ export const AuthContext = createContext(null);
 
 // Access is decided ONLY by what the server says in GET /auth/me:
 //   • role PARTNER            → full app
+//   • role SUPER_ADMIN        → a separate login (not a person): only Attendance and Partner Hours,
+//                               where it alone may enter or change a punch by hand
 //   • anyone else             → must be linked to an active employee record, and
 //                               sees only the modules in `permissions` (module:ACTION)
 // The server enforces the same rules, so hiding UI is not the only guard.
@@ -139,11 +141,14 @@ export function AuthProvider({ children }) {
   }, []);
 
   const isPartner     = String(me?.role?.name || '').toUpperCase() === 'PARTNER';
-  const isEmployee    = !!me && !isPartner;
+  // The one login that may enter or change a punch by hand. Neither a partner nor an employee.
+  const isSuperAdmin  = String(me?.role?.name || '').toUpperCase() === 'SUPER_ADMIN';
+  const isEmployee    = !!me && !isPartner && !isSuperAdmin;
   const isAccessAdmin = isPartner && !!me?.isAccessAdmin;
-  // In charge of the employees' attendance: sees the team's attendance, corrects it, decides correction requests.
+  // In charge of the employees' attendance: sees the team's attendance and decides correction requests
+  // (only the super admin corrects a day by hand).
   const isAttendanceManager = isPartner && !!me?.isAttendanceManager;
-  const hasAccess     = !!me && (isPartner || !!employeeData);
+  const hasAccess     = !!me && (isPartner || isSuperAdmin || !!employeeData);
   const mustChangePassword = !!me?.mustChangePassword;
   const displayName   = me?.fullName || null;
 
@@ -151,9 +156,9 @@ export function AuthProvider({ children }) {
   // partner → the user id, employee → the employee id. Never a name.
   const empId = employeeData?.id ?? null, empName = employeeData?.name ?? null, userId = me?.id ?? null;
   const person = useMemo(() => {
-    if (!hasAccess) return null;
+    if (!hasAccess || isSuperAdmin) return null;   // the super admin is not in the directory, chat or tasks
     return isPartner ? { kind: 'partner', id: userId, name: displayName || '' } : { kind: 'employee', id: empId, name: empName || displayName || '' };
-  }, [hasAccess, isPartner, userId, displayName, empId, empName]);
+  }, [hasAccess, isSuperAdmin, isPartner, userId, displayName, empId, empName]);
 
   // can('tasks') / can('tasks', 'edit') — partners can do everything
   const authorities = useMemo(() => new Set((me?.permissions || []).map(p => String(p).toLowerCase())), [me]);
@@ -163,10 +168,10 @@ export function AuthProvider({ children }) {
   }, [isPartner, authorities]);
 
   const value = useMemo(() => ({
-    user, loading, hasAccess, isPartner, isEmployee, isAccessAdmin, isAttendanceManager, mustChangePassword,
+    user, loading, hasAccess, isPartner, isEmployee, isSuperAdmin, isAccessAdmin, isAttendanceManager, mustChangePassword,
     employeeData, displayName, can, me, person, authError,
     login, logout, changePassword, refreshMe,
-  }), [user, loading, hasAccess, isPartner, isEmployee, isAccessAdmin, isAttendanceManager, mustChangePassword,
+  }), [user, loading, hasAccess, isPartner, isEmployee, isSuperAdmin, isAccessAdmin, isAttendanceManager, mustChangePassword,
     employeeData, displayName, can, me, person, authError, login, logout, changePassword, refreshMe]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

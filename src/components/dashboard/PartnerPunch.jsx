@@ -6,7 +6,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RiLoginBoxLine, RiLogoutBoxRLine, RiTimeLine } from '@remixicon/react';
 import { useToast } from '../ui/kit';
-import { partnerAttendanceAPI, partnerMyStatus, partnerOtherStatus, fmtTime } from '../../lib/hr';
+import { partnerAttendanceAPI, partnerMyStatus, partnerOtherStatus, partnerDayByHand, partnerDayHandText, fmtTime } from '../../lib/hr';
+import { ByHandBadge, ByHandMark } from '../hr/ByHand';
 import '../../pages/HR.css';
 
 export function PartnerPunchView({ data, now, busy, onPunch }) {
@@ -18,7 +19,7 @@ export function PartnerPunchView({ data, now, busy, onPunch }) {
       <div className="pp-me">
         <span className={`pp-icon ${status.state === 'in' ? 'in' : status.state === 'out' ? 'done' : ''}`}><RiTimeLine size={20} aria-hidden="true" /></span>
         <div className="pp-me-text">
-          <span className="pp-label">My day</span>
+          <span className="pp-label">My day <ByHandBadge hand={partnerDayByHand(mine)} showBy /></span>
           <strong className="pp-status" aria-live="polite">{status.text}</strong>
           {status.sub && <span className="faint pp-sub">{status.sub}</span>}
         </div>
@@ -35,13 +36,13 @@ export function PartnerPunchView({ data, now, busy, onPunch }) {
             <ul className="pp-list">
               {others.map(p => {
                 const st = partnerOtherStatus(p, now);
-                return <li key={p.userId}><span className="pp-who"><span className={`hr-dot ${st.state === 'in' ? 'good' : 'mute'}`} aria-hidden="true" /><span className="cell-main">{p.name}</span></span><span className="pp-times">{st.text}</span></li>;
+                return <li key={p.userId}><span className="pp-who"><span className={`hr-dot ${st.state === 'in' ? 'good' : 'mute'}`} aria-hidden="true" /><span className="cell-main">{p.name}</span><ByHandMark hand={partnerDayByHand(p)} label={`${p.name}: ${partnerDayHandText(p)}`} /></span><span className="pp-times">{st.text}</span></li>;
               })}
             </ul>
           )}
       </div>
       <div className="pp-foot">
-        <span className="faint">Punch in and out as often as you come and go. Not used for payroll.</span>
+        <span className="faint">Punch in and out as often as you come and go. Not used for payroll. Only the super admin can add or change a session by hand.</span>
         <Link className="link pp-week-link" to="/partner-hours">Partner Hours →</Link>
       </div>
     </section>

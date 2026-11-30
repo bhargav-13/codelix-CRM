@@ -129,7 +129,7 @@ const finish = st => ({
 //   partners [{ userId, name }] — everyone who should get a column, even with no hours
 //   userId   one partner only, or '' / null for everyone
 //   now      the server clock in ms, for sessions that are still open
-// → { people, periods: [{ …period, byPartner: { id: minutes }, total, daysPresent, sessions }],
+// → { people, periods: [{ …period, byPartner: { id: minutes }, handBy: { id: [who entered by hand] }, total, daysPresent, sessions }],
 //     byPartner: { id: stats }, all: stats + { distinctDays }, sessions: [flat, newest first] }
 // stats = { minutes, daysPresent, sessions, avgPerDay, avgIn, avgOut, longest: { date, minutes, userId, name } }
 export function analyse(days, { from, to, group = 'day', partners = [], userId = '', now } = {}) {
@@ -147,6 +147,7 @@ export function analyse(days, { from, to, group = 'day', partners = [], userId =
     const outs = list.map(s => minuteOfDay(s.punchOut)).filter(v => v != null);
     rows.push({
       userId: id, name: names.get(id), date: d.date, sessions: list.length, open, list,
+      hand: [...new Set(list.map(s => s.editedBy).filter(Boolean))],   // who entered or changed a session by hand
       minutes: list.reduce((sum, s) => sum + sessionMinutes(s, now), 0),
       firstIn: ins.length ? Math.min(...ins) : null,
       lastOut: !open && outs.length ? Math.max(...outs) : null,     // still in: the day has no out time yet
@@ -155,7 +156,7 @@ export function analyse(days, { from, to, group = 'day', partners = [], userId =
   const people = [...names].filter(([id]) => !one || id === one).map(([id, name]) => ({ userId: id, name }))
     .sort((a, b) => String(a.name).localeCompare(String(b.name)));
 
-  const periods = periodsOf(from, to, group).map(p => ({ ...p, byPartner: {}, total: 0, daysPresent: 0, sessions: 0 }));
+  const periods = periodsOf(from, to, group).map(p => ({ ...p, byPartner: {}, handBy: {}, total: 0, daysPresent: 0, sessions: 0 }));
   const keyOf = date => (group === 'day' ? date : group === 'week' ? weekStart(date) : monthStart(date));
   const byKey = new Map(periods.map(p => [p.key, p]));
   const stats = new Map(people.map(p => [p.userId, emptyStats()]));
@@ -163,7 +164,10 @@ export function analyse(days, { from, to, group = 'day', partners = [], userId =
   const dates = new Set();
   for (const r of rows) {
     const p = byKey.get(keyOf(r.date));
-    if (p) { p.byPartner[r.userId] = (p.byPartner[r.userId] || 0) + r.minutes; p.total += r.minutes; p.daysPresent += 1; p.sessions += r.sessions; }
+    if (p) {
+      p.byPartner[r.userId] = (p.byPartner[r.userId] || 0) + r.minutes; p.total += r.minutes; p.daysPresent += 1; p.sessions += r.sessions;
+      if (r.hand.length) p.handBy[r.userId] = [...new Set([...(p.handBy[r.userId] || []), ...r.hand])];
+    }
     addDay(stats.get(r.userId), r); addDay(all, r); dates.add(r.date);
   }
   const sessions = rows.flatMap(r => r.list.map(s => ({ ...s, userId: r.userId, name: r.name, date: r.date, open: !s.punchOut, minutes: sessionMinutes(s, now) })))
@@ -178,6 +182,8 @@ export function analyse(days, { from, to, group = 'day', partners = [], userId =
 // ── The table (also what "Download CSV" saves) ───────────────────
 // Everyone: one column per partner plus a total. One partner: their hours, days present and sessions.
 // → { head: [..], rows: [[..]], foot: [..] } of ready-to-show text; `skipEmpty` leaves out periods with no hours.
+// Hours that include a session entered by hand are marked: `hand` runs parallel to `rows` (per cell, who
+// entered it by hand, or ''), and `handCol` is the same per row in words — the CSV's last column.
 export function hoursTable(result, { group = 'day', skipEmpty = false, newestFirst = true } = {}) {
   const { people, periods, byPartner, all } = result;
   const single = people.length === 1;
@@ -185,6 +191,8 @@ export function hoursTable(result, { group = 'day', skipEmpty = false, newestFir
   const kept = periods.filter(p => !skipEmpty || p.total > 0 || p.sessions > 0);
   const ordered = newestFirst ? [...kept].reverse() : kept;
   const cell = (m, was) => (m || was ? fmtHours(m) : '—');
+  const who = list => (list || []).join(', ');
+  const allWho = p => who([...new Set(Object.values(p.handBy || {}).flat())]);
   if (single) {
     const id = people[0].userId, st = byPartner[id];
     // by day, "days present" would be 1 on every row, so that column is left out
@@ -194,13 +202,22 @@ export function hoursTable(result, { group = 'day', skipEmpty = false, newestFir
       head: [first, 'Hours', ...cols.map(c => c[0])],
       rows: ordered.map(p => [p.label, cell(p.byPartner[id], p.sessions), ...cols.map(c => String(c[1](p)))]),
       foot: ['Total', fmtHours(st?.minutes), ...cols.map(c => String(c[2] || 0))],
+      hand: ordered.map(p => ['', who(p.handBy?.[id]), ...cols.map(() => '')]),
+      handCol: ordered.map(p => who(p.handBy?.[id])),
     };
   }
   return {
     head: [first, ...people.map(p => p.name), 'Total'],
     rows: ordered.map(p => [p.label, ...people.map(x => cell(p.byPartner[x.userId], x.userId in p.byPartner)), cell(p.total, p.sessions)]),
     foot: ['Total', ...people.map(x => fmtHours(byPartner[x.userId]?.minutes)), fmtHours(all.minutes)],
+    hand: ordered.map(p => ['', ...people.map(x => who(p.handBy?.[x.userId])), allWho(p)]),
+    handCol: ordered.map(p => people.filter(x => p.handBy?.[x.userId]?.length).map(x => `${x.name} (by ${who(p.handBy[x.userId])})`).join('; ')),
   };
 }
 const csvCell = v => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-export const tableCsv = table => [table.head, ...table.rows, table.foot].map(r => r.map(csvCell).join(',')).join('\r\n');
+export const HAND_COLUMN = 'Entered by hand (by whom)';
+export const tableCsv = table => [
+  [...table.head, HAND_COLUMN],
+  ...table.rows.map((r, i) => [...r, table.handCol?.[i] || '']),
+  [...table.foot, ''],
+].map(r => r.map(csvCell).join(',')).join('\r\n');
