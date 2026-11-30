@@ -39,7 +39,7 @@ export default function NotInCharge() {
           : 'Until a partner is put in charge, no partner can see the team’s attendance. '}
         {isAccessAdmin
           ? <>You can change this in <Link className="link" to="/access">Users &amp; access</Link>.</>
-          : 'An access admin can change this in Users & access.'}
+          : null}
       </div>
     </section>
   );

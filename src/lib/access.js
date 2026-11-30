@@ -74,12 +74,6 @@ export const nameList = names => (names.length <= 1 ? names.join('') : `${names.
 
 export const accessDB = {
   listLogins: async () => ((await http.get('/access/logins')) || []).map(loginRow),
-  // Partners only: whether this partner may manage logins and access. Resolves to the saved login row.
-  // The server refuses to remove the last one ("At least one partner must manage access.").
-  setAccessAdmin: async (userId, isAccessAdmin) => {
-    const row = await http.put(`/users/${userId}/access-admin`, { isAccessAdmin: !!isAccessAdmin });
-    return row && typeof row === 'object' ? loginRow(row) : null;
-  },
   // Partners only: whether this partner is in charge of the employees' attendance (sees the team's
   // attendance and decides correction requests; only the super admin corrects a day by hand). Any number of partners may be. Resolves to the saved login row.
   setAttendanceManager: async (userId, isAttendanceManager) => {

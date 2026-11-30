@@ -21,7 +21,7 @@ const STATES = {
 // Say what actually went wrong when a login could not be created, reset or removed
 function loginServiceError(e, doing) {
   if (e?.status === 0) return `Could not ${doing}: the server cannot be reached. Check your connection and try again.`;
-  if (e?.status === 403) return `Could not ${doing}: only people who manage access can do this.`;
+  if (e?.status === 403) return `Could not ${doing}: you do not have permission to do this.`;
   return `Could not ${doing}: ${e?.message || 'something went wrong'}`;
 }
 
@@ -41,7 +41,7 @@ function HistoryRow({ h }) {
   );
 }
 
-// "Users & Access" — only access admins (Bhargav, Manas) can open this page;
+// "Users & Access" — only the people the server allows can open this page;
 // the database refuses changes from anyone else as well.
 export default function Access() {
   const { user, me, displayName, refreshMe } = useAuth();
@@ -101,7 +101,7 @@ export default function Access() {
       }),
       ...logins.filter(l => l.role === 'partner').map(p => ({
         key: `p:${p.userId}`, kind: 'partner', login: p, name: p.displayName || p.email, email: p.email || '',
-        role: ['Partner', p.isAccessAdmin && 'manages access', p.isAttendanceManager && 'in charge of attendance'].filter(Boolean).join(' · '),
+        role: ['Partner', p.isAttendanceManager && 'in charge of attendance'].filter(Boolean).join(' · '),
         state: p.mustChangePassword ? 'reset' : 'active', access: 'Full access',
       })),
     ];
@@ -230,24 +230,6 @@ export default function Access() {
     setBusy('');
   }
 
-  // Optimistic: the switch and the list badge flip at once, and flip back if the server refuses.
-  async function setAccessAdmin(login, next) {
-    const prev = !!login.isAccessAdmin;
-    const patch = v => setLogins(ls => ls.map(l => (l.userId === login.userId ? { ...l, ...v } : l)));
-    const who = login.displayName || login.email;
-    setBusy('admin');
-    patch({ isAccessAdmin: next });
-    try {
-      const row = await accessDB.setAccessAdmin(login.userId, next);
-      if (row) patch({ ...row, isAccessAdmin: !!row.isAccessAdmin });
-      toast.success(next ? `${who} can now manage user access` : `${who} no longer manages user access`);
-      if (isMe(login)) refreshMe?.();                    // my own rights changed — re-read them
-    } catch (err) {
-      patch({ isAccessAdmin: prev });
-      toast.error(`Could not change who manages access: ${err?.message || 'something went wrong'}`, err);
-    }
-    setBusy('');
-  }
 
   // The same pattern for who is in charge of the employees' attendance.
   async function setAttendanceManager(login, next) {
@@ -279,10 +261,6 @@ export default function Access() {
     setBusy('');
   }
 
-  function toggleAccessAdmin(login, next) {
-    if (!next || isMe(login)) setConfirm({ kind: 'admin', login, next, name: login.displayName || login.email });
-    else setAccessAdmin(login, next);
-  }
   // Turning it on is harmless; turning it off is confirmed, because that partner loses the team's attendance.
   function toggleAttendanceManager(login, next) {
     if (!next) setConfirm({ kind: 'attendance', login, next, name: login.displayName || login.email });
@@ -297,8 +275,7 @@ export default function Access() {
   function runConfirm() {
     const { kind, emp: e } = confirm;
     const hadLogin = logins.some(l => l.employeeId === e?.id);
-    if (kind === 'admin') setAccessAdmin(confirm.login, confirm.next);
-    else if (kind === 'attendance') setAttendanceManager(confirm.login, confirm.next);
+    if (kind === 'attendance') setAttendanceManager(confirm.login, confirm.next);
     else if (kind === 'requirepw') requirePasswordChange(confirm.login, confirm.name);
     else if (kind === 'create') loginAction(e, false);
     else if (kind === 'reset') loginAction(e, true);
@@ -316,11 +293,6 @@ export default function Access() {
     revoke: { title: 'Revoke login', label: 'Revoke login', message: `${cName} will be signed out of the app and cannot sign in again until you create a new login.` },
     deactivate: { title: 'Deactivate', label: 'Deactivate', message: `Deactivate ${cName}? They cannot use the app until you activate them again. Their record, login and ticked access are kept.` },
     delete: { title: 'Delete employee', label: 'Delete employee', message: `Permanently delete ${cName}'s record, salary history and login? This cannot be undone.` },
-    admin: confirm?.next
-      ? { title: 'Manage user access', label: 'Turn on', danger: false, message: 'Turn on managing user access for yourself? You will be able to create logins, reset passwords and change what each person can open.' }
-      : { title: 'Stop managing user access', label: 'Turn off', message: cSelf
-        ? 'Turn this off for yourself? You will no longer be able to open Users & Access, and another partner who manages access will have to turn it back on.'
-        : `${cName} will no longer be able to create logins, reset passwords or change what each person can open.` },
     attendance: { title: 'No longer in charge of attendance', label: 'Turn off', message: `${cSelf ? 'You' : cName} will no longer see the team's attendance or decide correction requests.${
       inCharge.length <= 1 && inCharge.some(m => m.userId === confirm?.login?.userId) ? ' Nobody else is in charge, so correction requests will reach no one until you choose another partner.' : ''}` },
     requirepw: { title: 'Require new password', label: 'Require new password', danger: false, message: cSelf
@@ -433,14 +405,6 @@ export default function Access() {
                 <RefreshCw size={14} /> {busy === 'requirepw' ? 'Saving…' : 'Require new password at next sign-in'}
               </button>
             </div>
-          </section>
-          <section className="acc-section">
-            <div className="acc-section-head">
-              <h3 className="section-title" id="acc-admin-label">Manages user access</h3>
-              <Switch checked={!!sel.login.isAccessAdmin} disabled={busy === 'admin'} aria-labelledby="acc-admin-label" aria-describedby="acc-admin-note"
-                onCheckedChange={next => toggleAccessAdmin(sel.login, next)} />
-            </div>
-            <p className="acc-note" id="acc-admin-note">Can create logins, reset passwords and change what each person can open.</p>
           </section>
           <section className="acc-section">
             <div className="acc-section-head">

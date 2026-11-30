@@ -25,7 +25,7 @@ const MODES = {
     description: 'The ID is the email typed at sign-in. The password stays the same.' },
 };
 const failText = e => (e?.status === 0 ? 'The server cannot be reached. Check your connection and try again.'
-  : e?.status === 403 ? 'Only people who manage access can change the super admin login.'
+  : e?.status === 403 ? 'You do not have permission to change the super admin login.'
   : e?.message || 'Could not save. Please try again.');
 
 function LoginForm({ mode, account, onClose, onSaved }) {
