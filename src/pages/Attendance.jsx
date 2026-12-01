@@ -622,7 +622,7 @@ function TeamCards({ month, rows, today, holidayNames, focusId, onPick }) {
   );
 }
 
-// `canEdit`: the super admin. Everyone else who sees the team (the partner in charge) reads the day.
+// `canEdit`: whoever sees the team (the partner in charge of attendance, or the super admin) corrects a day.
 function TeamTab({ focusId, canEdit }) {
   const toast = useToast();
   const [today] = useState(todayIST);
@@ -1024,11 +1024,11 @@ function TeamAttendance() {
   return (
     <div>
       <Header title="Attendance" subtitle={isSuperAdmin ? 'Who is in, the month at a glance, and correcting a punch by hand'
-        : isAttendanceManager ? 'Who is in, the month at a glance, analytics, requests, holidays and rules' : 'Holidays and the rules everyone follows'} />
+        : isAttendanceManager ? 'Who is in, correcting a punch by hand, analytics, requests, holidays and rules' : 'Holidays and the rules everyone follows'} />
       <div className="page-body">
         {!seesTeam && <NotInCharge />}
         <TabBar label="Attendance sections" value={tab} onChange={setTab} tabs={tabs} />
-        {tab === 'team' && <TeamTab focusId={focusId} canEdit={isSuperAdmin} />}
+        {tab === 'team' && <TeamTab focusId={focusId} canEdit />}
         {tab === 'analytics' && <AttendanceAnalytics />}
         {tab === 'holidays' && <HolidayCalendar readOnly={isSuperAdmin} />}
         {tab === 'rules' && <RulesTab />}

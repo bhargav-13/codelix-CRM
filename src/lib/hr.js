@@ -35,7 +35,7 @@ export const attendanceAPI = {
   mine: month => http.get(`/attendance/me${query({ month })}`), // { month, days, summary }
   team: month => list(http.get(`/attendance${query({ month })}`)), // partner in charge / super admin: [{ employeeId, employeeName, days, summary }]
   forEmployee: (employeeId, month) => http.get(`/attendance/${enc(employeeId)}${query({ month })}`),
-  // Correcting a day by hand and removing the correction: the super admin only.
+  // Correcting a day by hand and removing the correction: the partner in charge of attendance, or the super admin.
   // body: { punchIn: "HH:mm"|null, punchOut: "HH:mm"|null, status?: PRESENT|HALF_DAY|ABSENT, note }
   correct: (employeeId, date, { punchIn, punchOut, status, note }) => {
     const body = { punchIn: punchIn || null, punchOut: punchOut || null, note };
@@ -443,7 +443,7 @@ export const fmtDateTime = v => {
 };
 // "Entered by hand by Super admin · 24 Nov 2026, 6:12 pm · “Forgot to punch out”"
 export const byHandText = h => (!h ? '' : [`Entered by hand${h.by ? ` by ${h.by}` : ''}`, fmtDateTime(h.at), h.note ? `“${h.note}”` : ''].filter(Boolean).join(' · '));
-export const ONLY_SUPER_ADMIN = 'Only the super admin can change a punch by hand.';
+export const ONLY_SUPER_ADMIN = 'Only the partner in charge of attendance or the super admin can change a punch by hand.';
 
 // Payroll totals: what the server sent, else the sum of the lines.
 const TOTAL_KEYS = ['gross', 'unpaidDeduction', 'advanceRecovery', 'bonus', 'otherDeduction', 'net', 'alreadyPaid', 'payable'];
