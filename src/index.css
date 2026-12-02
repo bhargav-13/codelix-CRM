@@ -717,6 +717,8 @@ input[type='date'], input[type='month'], input[type='time'] { color-scheme: inhe
 .drawer-title { font-size: var(--fs-lg); font-weight: 600; color: var(--ink); letter-spacing: -0.011em; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .drawer-sub { font-size: var(--fs-sm); color: var(--ink-2); margin-top: 2px; }
 .drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+/* The body scrolls: its sections keep their own height instead of being squeezed when the content is taller than the drawer. */
+.drawer-body > * { flex-shrink: 0; }
 .drawer-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--line); flex-shrink: 0; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
 
 /* Forms */
