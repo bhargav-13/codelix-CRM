@@ -248,10 +248,18 @@ export default function Work() {
 
   // ── notifications ───────────────────────────────────────────────
   // the server stamps the sender; recipients are person refs
+  // Every partner hears about every task (created, assigned, moved, commented), on it or not.
+  const partnersOf = () => people.filter(p => p.kind === 'partner');
+  // Partners who did not already get the "Assigned to you" note: `skip` are the people who did.
+  const tellPartners = (t, title, body, skip = []) => {
+    const rows = partnersOf().filter(p => !samePerson(p, me) && !skip.some(a => samePerson(a, p)))
+      .map(p => ({ recipient: asPerson(p), type: 'task', title, body, taskId: t.id }));
+    if (rows.length) notificationsDB.createMany(rows).catch(console.error);
+  };
   const notify = async (t, title, body, extra = []) => {
     try {
       const rep = t.reporterRef;
-      const list = [...t.assignees, ...(t.watchers || []), ...(rep ? [rep] : []), ...extra];
+      const list = [...t.assignees, ...(t.watchers || []), ...(rep ? [rep] : []), ...extra, ...partnersOf()];
       const seen = new Set(), rows = [];
       for (const p of list) {
         const k = personKey(p);
@@ -315,7 +323,10 @@ export default function Work() {
     });
     mutations.current++;
     setTasks(ts => (ts.some(t => t.id === created.id) ? ts : [...ts, created]));
-    if (created.assignees.length) notify(created, `Assigned to you: ${taskKey(created, projects)}`, `${me.name} assigned you “${created.title}”`);
+    const newKey = taskKey(created, projects);
+    const others = created.assignees.filter(a => !samePerson(a, me));
+    if (others.length) notificationsDB.createMany(others.map(a => ({ recipient: asPerson(a), type: 'task', title: `Assigned to you: ${newKey}`, body: `${me.name} assigned you “${created.title}”`, taskId: created.id }))).catch(console.error);
+    tellPartners(created, `New task: ${newKey}`, `${me.name} added “${created.title}”${created.assignees.length ? ` for ${created.assignees.map(a => a.name).join(', ')}` : ''}`, others);
     return created;
   }
   // one-line "Add a task…" boxes: say what went wrong, then let the box keep its text
@@ -338,6 +349,7 @@ export default function Work() {
       if (patch.assignees) {
         const added = patch.assignees.filter(a => !prev.assignees.some(b => samePerson(a, b)) && !samePerson(a, me));
         if (added.length) notificationsDB.createMany(added.map(a => ({ recipient: asPerson(a), type: 'task', title: `Assigned to you: ${key}`, body: `${me.name} assigned you “${updated.title}”`, taskId: updated.id }))).catch(console.error);
+        if (added.length) tellPartners(updated, `${key} assigned to ${added.map(a => a.name).join(', ')}`, `${me.name} assigned “${updated.title}”`, added);
       }
       return updated;
     } catch (e) {
