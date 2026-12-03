@@ -190,8 +190,12 @@
 .crm-lead-facts { grid-template-columns: 1fr 1fr 1.25fr; }
 
 /* ── who is working a lead ── */
-.crm-lead-assign { display: inline-flex; align-items: center; gap: 6px; }
+.crm-lead-foot .mac-btn { white-space: nowrap; flex-shrink: 0; }
+.crm-lead-foot .crm-lead-assign { display: inline-flex; align-items: center; padding: 4px 6px; }
 .crm-lead-assign .wk-stack { display: inline-flex; }
+/* unassigned: a dashed circle the same size as an avatar, so the footer keeps its width */
+.crm-assign-empty { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px dashed var(--line-strong); color: var(--ink-3); }
+.crm-lead-assign:hover .crm-assign-empty { border-color: var(--brand); color: var(--brand); }
 .crm-assign-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .crm-assign-head .section-title { margin: 0; }
 .crm-assign-head .mac-btn { padding: 4px 8px; font-size: var(--fs-sm); }

@@ -954,7 +954,7 @@ export default function CRM() {
                         <button type="button" className="mac-btn mac-btn-ghost crm-lead-assign" onClick={() => setAssignTarget(c)}
                           title={assigneesOf(c).length ? `Assigned to ${namesOf(assigneesOf(c))}` : 'Assign to a partner or employee'}
                           aria-label={assigneesOf(c).length ? `Assigned to ${namesOf(assigneesOf(c))}. Change` : `Assign ${c.clientName}`}>
-                          {assigneesOf(c).length ? <AvatarStack people={assigneesOf(c)} max={3} size={20} /> : <><UserPlus size={14} /> Assign</>}
+                          {assigneesOf(c).length ? <AvatarStack people={assigneesOf(c)} max={3} size={20} /> : <span className="crm-assign-empty" aria-hidden="true"><UserPlus size={12} /></span>}
                         </button>
                         {c.contact && <a className="mac-btn mac-btn-ghost crm-lead-call" href={telHref(c.contact)} aria-label={`Call ${c.clientName}`}><Phone size={14} /> Call</a>}
                       </footer>
