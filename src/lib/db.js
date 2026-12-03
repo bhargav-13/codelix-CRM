@@ -47,6 +47,7 @@ const clients = resource('/clients', c => ({
   ...tidy(c, { num: ['proposalValue', 'finalPrice'], drop: ['lostReason', 'wonReasons', 'closeNote', 'closedDate', 'createdBy', 'projectId'] }),
   createdDate: c.createdDate || todayISO(),
   followupHistory: c.followupHistory || [],
+  assignees: (c.assignees || []).map(a => ({ kind: a.kind, id: String(a.id), name: a.name || null })),
 }));
 
 export const clientsDB = {
@@ -58,6 +59,12 @@ export const clientsDB = {
   // sets the next follow-up from the reason) → the updated client
   // Won also takes { proposalValue, projectId }: the price that was proposed (the discount is
   // that minus finalPrice) and the project created from the lead.
+  // [{ kind: 'partner' | 'employee', id, name }] replaces who is working the lead → the updated client
+  setAssignees: async (id, assignees, version) =>
+    seen(await http.put(`/clients/${id}/assignees`, {
+      assignees: (assignees || []).map(a => ({ kind: a.kind, id: String(a.id), name: a.name || null })),
+      version: version ?? versions.get(id),
+    })),
   updateStatus: async (id, status, { lostReason, wonReasons, closeNote, finalPrice, proposalValue, projectId } = {}) => {
     const money = v => (v === '' || v == null || Number.isNaN(+v) ? null : +v);
     return seen(await http.patch(`/clients/${id}/status`, {

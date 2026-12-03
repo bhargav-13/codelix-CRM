@@ -12,14 +12,17 @@ import {
 } from '../components/ui/kit';
 import Insights from '../components/crm/Insights';
 import Kpis from '../components/crm/Kpis';
-import { clientsDB, projectsDB, auditDB } from '../lib/db';
+import { clientsDB, projectsDB, auditDB, notificationsDB } from '../lib/db';
 import { useAuth } from '../contexts/AuthContext';
+import { usePeople } from '../lib/people';
+import { PeoplePicker, AvatarStack, samePerson, asPerson, personKey } from '../components/work/ui';
+import '../components/work/work.css';
 import { NumInput } from '../lib/numInput';
 import { SERVICE_TYPES, INDUSTRIES, SOURCES, PRIORITIES, LEAD_INTEREST, LOST_REASONS, WON_REASONS, FOLLOWUP_STATUSES } from '../data/mockData';
 import { discountOf, WON, LOST, DRAFT, addDays, lossFollowup, isOpen, isOverdue, isDueToday, followupCount, numberedFollowups, insights } from '../lib/crm';
 import {
   Plus, Phone, Mail, Globe, Edit2, Trash2, History, AlertCircle, CalendarClock, Repeat, IndianRupee, Users, SearchX,
-  Trophy, XCircle, RotateCcw, BarChart3, List, CalendarPlus, FolderKanban, FileText, ShieldCheck,
+  Trophy, XCircle, RotateCcw, BarChart3, List, CalendarPlus, FolderKanban, FileText, ShieldCheck, UserPlus,
 } from 'lucide-react';
 import './CRM.css';
 
@@ -41,8 +44,10 @@ const HIDE_CLOSED_AFTER_DAYS = 20;
 const emptyLead = {
   clientName: '', companyName: '', email: '', contact: '', address: '', source: 'Cold Mail', createdDate: '',
   industry: '', projectType: '', website: '', status: DRAFT, interest: '', priority: 'Medium',
-  proposalValue: '', finalPrice: '', nextFollowup: '', followupHistory: [],
+  proposalValue: '', finalPrice: '', nextFollowup: '', followupHistory: [], assignees: [],
 };
+const assigneesOf = c => c.assignees || [];
+const isAssigned = (c, p) => !!p && assigneesOf(c).some(a => samePerson(a, p));
 
 const dueState = (c, today) => (isOverdue(c, today) ? 'is-overdue' : isDueToday(c, today) ? 'is-today' : '');
 function dueLabel(c, today) {
@@ -73,7 +78,7 @@ function validateLead(v, isEdit) {
   return errors;
 }
 
-function LeadForm({ v, set, errors, isEdit, today }) {
+function LeadForm({ v, set, errors, isEdit, today, people }) {
   return (
     <>
       <FormSection title="Who">
@@ -121,6 +126,11 @@ function LeadForm({ v, set, errors, isEdit, today }) {
             </select>
           </Field>
         </FormGrid>
+      </FormSection>
+      <FormSection title="Assigned to">
+        <Field label="Partners or employees working this lead" hint="They get a notification when you save">
+          <PeoplePicker value={v.assignees || []} people={people} onChange={list => set('assignees', list)} placeholder="Unassigned" label="Assigned to" />
+        </Field>
       </FormSection>
       {isEdit && (
         <FormSection title="After the meeting">
@@ -319,8 +329,9 @@ function Outcome({ client, today, onClose, onReopen }) {
   );
 }
 
-function LeadDetail({ client, today, onClose, onReopen, onLogFollowup }) {
+function LeadDetail({ client, today, onClose, onReopen, onLogFollowup, onAssign }) {
   const hasQuick = client.contact || client.email || client.website;
+  const team = assigneesOf(client);
   return (
     <div className="pv-cols">
       <div className="pv-col">
@@ -329,6 +340,19 @@ function LeadDetail({ client, today, onClose, onReopen, onLogFollowup }) {
       </div>
 
       <aside className="pv-col">
+        <div className="pv-card">
+          <div className="crm-assign-head">
+            <h3 className="section-title">Assigned to</h3>
+            <button type="button" className="mac-btn mac-btn-ghost" onClick={() => onAssign(client)}><UserPlus size={14} /> {team.length ? 'Change' : 'Assign'}</button>
+          </div>
+          {team.length ? (
+            <ul className="crm-assignees">
+              {team.map(a => (
+                <li key={personKey(a)}><AvatarStack people={[a]} size={24} /><span>{a.name || 'Unknown'}</span><span className="muted">{a.kind === 'partner' ? 'Partner' : 'Employee'}</span></li>
+              ))}
+            </ul>
+          ) : <p className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Nobody is working this lead yet.</p>}
+        </div>
         {hasQuick && (
           <div className="pv-card">
             <h3 className="section-title">Contact</h3>
@@ -469,6 +493,45 @@ function CloseDialog({ target, today, onClose, onSave }) {
   );
 }
 
+// Pick the partners and employees working a lead (from a card or the lead's panel)
+function AssignDialog({ client, people, me, onClose, onSave }) {
+  const toast = useToast();
+  const [list, setList] = useState(() => assigneesOf(client || {}));   // keyed by lead, so it starts fresh each time
+  const [saving, setSaving] = useState(false);
+  const mine = !!me && list.some(a => samePerson(a, me));
+
+  async function submit(e) {
+    e.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try {
+      await onSave(client, list);
+      onClose();
+    } catch (err) {
+      toast.error('Could not save who is assigned', err);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal isOpen={!!client} onClose={onClose} title={`Assign: ${client?.clientName || ''}`} size="md"
+      footer={<>
+        <button type="button" className="mac-btn mac-btn-secondary" onClick={onClose}>Cancel</button>
+        <button type="submit" form="crm-assign-form" className="mac-btn mac-btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+      </>}>
+      <form id="crm-assign-form" className="crm-close" onSubmit={submit} noValidate>
+        <Field label="Partners or employees working this lead" hint="Newly added people get a notification">
+          <PeoplePicker value={list} people={people} onChange={setList} placeholder="Unassigned" label="Assigned to" />
+        </Field>
+        <div className="crm-presets">
+          {me && !mine && <button type="button" onClick={() => setList(l => [...l, asPerson(me)])}>Assign to me</button>}
+          {list.length > 0 && <button type="button" onClick={() => setList([])}>Unassign everyone</button>}
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function AuditList({ entries, failed }) {
   if (entries.length === 0) {
     return <p className="muted" style={{ textAlign: 'center', padding: '24px 0' }}>{failed ? 'The change history could not be loaded.' : 'No changes recorded yet.'}</p>;
@@ -495,8 +558,12 @@ function AuditList({ entries, failed }) {
 }
 
 export default function CRM() {
-  const { user, displayName } = useAuth();
+  const { user, displayName, person: me } = useAuth();
   const currentUser = displayName || user?.email || 'Unknown';
+  const { people: directory, byKey: peopleByKey } = usePeople();
+  // Anyone who can be put on a lead: every partner and every active employee
+  const people = useMemo(() => directory.filter(p => p.active !== false && (p.kind === 'partner' || p.kind === 'employee')), [directory]);
+  const [assignTarget, setAssignTarget] = useState(null);   // the lead whose assignees are being changed
   const toast = useToast();
   const today = todayLocal();
   const navigate = useNavigate();
@@ -519,6 +586,7 @@ export default function CRM() {
   const [source, setSource] = useState('');
   const [interest, setInterest] = useState('');    // '' | Hot | Warm | Cold | none
   const [added, setAdded] = useState('');          // '' | days back
+  const [assignee, setAssignee] = useState('');    // '' | 'me' | 'none' | "<kind>:<id>"
   const [sort, setSort] = useState('smart');
 
   // The open lead lives in the address (?lead=…), so the browser's back button closes it.
@@ -595,6 +663,9 @@ export default function CRM() {
         if (source && c.source !== source) return false;
         if (interest && (interest === 'none' ? !!c.interest : c.interest !== interest)) return false;
         if (added && !(c.createdDate && c.createdDate >= addDays(today, -added))) return false;
+        if (assignee === 'none' && assigneesOf(c).length) return false;
+        if (assignee === 'me' && !isAssigned(c, me)) return false;
+        if (assignee && assignee !== 'none' && assignee !== 'me' && !assigneesOf(c).some(a => personKey(a) === assignee)) return false;
         return true;
       })
       .sort((a, b) => {
@@ -610,10 +681,17 @@ export default function CRM() {
         if (ra < 2) return a.nextFollowup.localeCompare(b.nextFollowup);
         return String(b.createdDate || '').localeCompare(String(a.createdDate || ''));
       });
-  }, [clients, q, status, due, industry, source, interest, added, sort, today, hidesOldClosed, isOldClosed]);
+  }, [clients, q, status, due, industry, source, interest, added, assignee, me, sort, today, hidesOldClosed, isOldClosed]);
 
-  const isFiltered = !!q || status !== 'all' || !!due || !!industry || !!source || !!interest || !!added;
-  const clearFilters = () => { setSearch(''); setStatus('all'); setDue(''); setIndustry(''); setSource(''); setInterest(''); setAdded(''); };
+  // Everyone who is on at least one lead, for the "Assigned to" filter (names from the directory when known)
+  const assignedPeople = useMemo(() => {
+    const map = new Map();
+    clients.forEach(c => assigneesOf(c).forEach(a => { const k = personKey(a); if (!map.has(k)) map.set(k, peopleByKey.get(k)?.name || a.name || 'Unknown'); }));
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [clients, peopleByKey]);
+
+  const isFiltered = !!q || status !== 'all' || !!due || !!industry || !!source || !!interest || !!added || !!assignee;
+  const clearFilters = () => { setSearch(''); setStatus('all'); setDue(''); setIndustry(''); setSource(''); setInterest(''); setAdded(''); setAssignee(''); };
   const detail = detailId ? clients.find(c => String(c.id) === detailId) : null;
 
   const set = (k, v) => {
@@ -635,6 +713,29 @@ export default function CRM() {
     try { await auditDB.log(entry); } catch (err) { console.error(err); }
   }
 
+  // Tell the people newly put on a lead (never myself). Never throws.
+  function notifyAssigned(c, before, after) {
+    const added = after.filter(a => !before.some(b => samePerson(a, b)) && !samePerson(a, me));
+    if (!added.length) return;
+    const lead = [c.clientName, c.companyName].filter(Boolean).join(' · ');
+    notificationsDB.createMany(added.map(a => ({
+      recipient: asPerson(a), type: 'crm',
+      title: `${currentUser} assigned you a CRM lead`,
+      body: [lead, c.projectType].filter(Boolean).join(' — '),
+    }))).catch(console.error);
+  }
+  const namesOf = list => list.map(a => a.name).filter(Boolean).join(', ') || 'nobody';
+
+  // Throws on failure: the dialog stays open and shows the toast.
+  async function saveAssignees(c, list) {
+    const before = assigneesOf(c);
+    const updated = await clientsDB.setAssignees(c.id, list, c.version);
+    setClients(cs => cs.map(x => (x.id === c.id ? updated : x)));
+    recordAudit(c.id, 'Edited', `${c.clientName} assigned to ${namesOf(assigneesOf(updated))}`);
+    notifyAssigned(updated, before, assigneesOf(updated));
+    toast.success(assigneesOf(updated).length ? `${c.clientName} assigned to ${namesOf(assigneesOf(updated))}` : `${c.clientName} is unassigned`);
+  }
+
   async function saveLead(e) {
     e.preventDefault();
     if (saving) return;
@@ -644,14 +745,17 @@ export default function CRM() {
     setSaving(true);
     try {
       if (editId) {
+        const before = assigneesOf(clients.find(c => c.id === editId) || {});
         const updated = await clientsDB.update(editId, form);
         setClients(cs => cs.map(c => (c.id === editId ? updated : c)));
         recordAudit(editId, 'Edited', form.clientName);
+        notifyAssigned(updated, before, assigneesOf(updated));
         toast.success('Lead updated');
       } else {
         const created = await clientsDB.create(form);
         setClients(cs => [created, ...cs]);
         recordAudit(created.id, 'Created', created.clientName);
+        notifyAssigned(created, [], assigneesOf(created));
         toast.success('Lead added. Log the first follow-up after you talk to them.');
         setDetailId(created.id);
       }
@@ -737,6 +841,7 @@ export default function CRM() {
 
   const rowMenu = c => [
     { label: 'Edit', icon: Edit2, onClick: () => openEdit(c) },
+    { label: 'Assign', icon: UserPlus, onClick: () => setAssignTarget(c) },
     { label: 'Make an NDA', icon: ShieldCheck, onClick: () => makeNda(c) },
     { label: 'Make a scope of work', icon: FileText, onClick: () => makeLetter('/templates/sow', c) },
     { label: 'Make a welcome letter', icon: Mail, onClick: () => makeLetter('/templates/welcome', c) },
@@ -800,6 +905,12 @@ export default function CRM() {
                 <option value="">Any source</option>
                 {SOURCES.map(s => <option key={s}>{s}</option>)}
               </select>
+              <select className="mac-select" aria-label="Assigned to" value={assignee} onChange={e => setAssignee(e.target.value)}>
+                <option value="">Assigned to anyone</option>
+                {me && <option value="me">Assigned to me</option>}
+                <option value="none">Unassigned</option>
+                {assignedPeople.filter(([k]) => !me || k !== personKey(me)).map(([k, name]) => <option key={k} value={k}>{name}</option>)}
+              </select>
             </Toolbar>
 
             {visible.length === 0 ? (
@@ -840,6 +951,11 @@ export default function CRM() {
                       <footer className="crm-lead-foot" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
                         <button type="button" className="mac-btn mac-btn-ghost" onClick={() => openEdit(c)}><Edit2 size={14} /> Edit</button>
                         <button type="button" className="mac-btn mac-btn-ghost" onClick={() => makeProposal(c)}><FileText size={14} /> Proposal</button>
+                        <button type="button" className="mac-btn mac-btn-ghost crm-lead-assign" onClick={() => setAssignTarget(c)}
+                          title={assigneesOf(c).length ? `Assigned to ${namesOf(assigneesOf(c))}` : 'Assign to a partner or employee'}
+                          aria-label={assigneesOf(c).length ? `Assigned to ${namesOf(assigneesOf(c))}. Change` : `Assign ${c.clientName}`}>
+                          {assigneesOf(c).length ? <AvatarStack people={assigneesOf(c)} max={3} size={20} /> : <><UserPlus size={14} /> Assign</>}
+                        </button>
                         {c.contact && <a className="mac-btn mac-btn-ghost crm-lead-call" href={telHref(c.contact)} aria-label={`Call ${c.clientName}`}><Phone size={14} /> Call</a>}
                       </footer>
                     </article>
@@ -859,17 +975,17 @@ export default function CRM() {
       </div>
 
       <Drawer
-        isOpen={!!detail && !formOpen && !deleteTarget && !auditFor && !closeTarget}
+        isOpen={!!detail && !formOpen && !deleteTarget && !auditFor && !closeTarget && !assignTarget}
         onClose={() => setDetailId(null)}
         title={detail?.clientName}
         subtitle={detail && ([detail.companyName, detail.projectType].filter(Boolean).join(' · ') || 'Lead')}
         actions={detail && <>
           <button type="button" className="mac-btn mac-btn-secondary" onClick={() => makeProposal(detail)}><FileText size={15} /> Make proposal</button>
           <button type="button" className="mac-btn mac-btn-secondary" onClick={() => openEdit(detail)}><Edit2 size={15} /> Edit</button>
-          <RowMenu items={rowMenu(detail).filter(x => x.label !== 'Edit')} label="More lead actions" />
+          <RowMenu items={rowMenu(detail).filter(x => x.label !== 'Edit' && x.label !== 'Assign')} label="More lead actions" />
         </>}
       >
-        {detail && <LeadDetail key={detail.id} client={detail} today={today} onClose={(client, kind) => setCloseTarget({ client, kind })} onReopen={reopenLead} onLogFollowup={logFollowup} />}
+        {detail && <LeadDetail key={detail.id} client={detail} today={today} onClose={(client, kind) => setCloseTarget({ client, kind })} onReopen={reopenLead} onLogFollowup={logFollowup} onAssign={setAssignTarget} />}
       </Drawer>
 
       <Modal page back={editId ? 'Lead' : 'Leads'} isOpen={formOpen} onClose={closeForm} title={editId ? 'Edit lead' : 'Add lead'} size="lg"
@@ -878,9 +994,11 @@ export default function CRM() {
           <button type="submit" form="crm-client-form" className="mac-btn mac-btn-primary" disabled={saving}>{saving ? 'Saving…' : editId ? 'Save changes' : 'Add lead'}</button>
         </>}>
         <form id="crm-client-form" onSubmit={saveLead} noValidate>
-          <LeadForm v={form} set={set} errors={errors} isEdit={!!editId} today={today} />
+          <LeadForm v={form} set={set} errors={errors} isEdit={!!editId} today={today} people={people} />
         </form>
       </Modal>
+
+      <AssignDialog key={assignTarget?.id || 'none'} client={assignTarget} people={people} me={me} onClose={() => setAssignTarget(null)} onSave={saveAssignees} />
 
       <ConfirmDialog isOpen={!!ndaOffer} onClose={() => setNdaOffer(null)} onConfirm={() => makeLetter('/templates/welcome', ndaOffer)} danger={false}
         title="Send a welcome letter?" confirmLabel="Open the letter"

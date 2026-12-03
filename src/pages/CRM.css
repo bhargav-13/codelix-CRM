@@ -188,3 +188,13 @@
 .crm-lead.crm-t-lost { --crm-stripe: var(--ink-3); }
 .crm-lead.crm-t-lost .crm-lead-who h3, .crm-lead.crm-t-lost .crm-lead-what strong { color: var(--ink-2); }
 .crm-lead-facts { grid-template-columns: 1fr 1fr 1.25fr; }
+
+/* ── who is working a lead ── */
+.crm-lead-assign { display: inline-flex; align-items: center; gap: 6px; }
+.crm-lead-assign .wk-stack { display: inline-flex; }
+.crm-assign-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.crm-assign-head .section-title { margin: 0; }
+.crm-assign-head .mac-btn { padding: 4px 8px; font-size: var(--fs-sm); }
+.crm-assignees { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.crm-assignees li { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
+.crm-assignees li .muted { margin-left: auto; font-size: var(--fs-xs); }
