@@ -58,7 +58,8 @@ export const attendanceAPI = {
 // PartnerSession = { id, userId, date, punchIn, punchOut, minutes, editedBy, note }
 export const partnerAttendanceAPI = {
   today: () => http.get('/partner-attendance/today'),
-  punch: () => http.post('/partner-attendance/punch'),       // in when nothing is open, out when a session is open
+  // in when nothing is open, out when a session is open; proof = signPunch() from the partner's own laptop
+  punch: proof => http.post('/partner-attendance/punch', proof),
   range: (from, to) => list(http.get(`/partner-attendance${query({ from, to })}`)), // only days with sessions; max 400 days
   // By hand: the super admin only (the server refuses everyone else). punchIn / punchOut are "HH:mm" on `date`.
   addSession: ({ userId, date, punchIn, punchOut, note }) =>
@@ -99,6 +100,17 @@ export const correctionsAPI = {
   list: status => list(http.get(`/attendance/correction-requests${query({ status })}`)),
   approve: (id, note) => http.post(`/attendance/correction-requests/${enc(id)}/approve`, { note: note || null }),
   reject: (id, note) => http.post(`/attendance/correction-requests/${enc(id)}/reject`, { note }),
+};
+
+// ─── The one laptop a partner punches from ─────────────────────
+// Set up once by the partner (a passkey: Windows Hello, Touch ID), reset only by the super admin.
+// The browser side is in punchDevice.js. PartnerDevice = { userId, name, registered, label, synced, createdAt, lastUsedAt }
+export const partnerDeviceAPI = {
+  mine: () => http.get('/partner-attendance/device'),
+  challenge: purpose => http.post('/partner-attendance/device/challenge', { purpose }),   // REGISTER | PUNCH
+  register: body => http.post('/partner-attendance/device', body),
+  list: () => list(http.get('/partner-attendance/devices')),                              // super admin
+  reset: userId => http.del(`/partner-attendance/devices/${enc(userId)}`),               // super admin
 };
 
 // ─── Punches made from home ──────────────────────────────────────

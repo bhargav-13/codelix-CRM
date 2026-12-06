@@ -8,10 +8,12 @@ import { RiLoginBoxLine, RiLogoutBoxRLine, RiTimeLine } from '@remixicon/react';
 import { useToast } from '../ui/kit';
 import { partnerAttendanceAPI, partnerMyStatus, partnerOtherStatus, partnerDayByHand, partnerDayHandText, partnerSessionMinutes, fmtTime, todayIST } from '../../lib/hr';
 import WorkLogDialog from '../work/WorkLogDialog';
+import { useAuth } from '../../contexts/AuthContext';
+import { DeviceGate, DeviceLine, usePunchDevice } from '../hr/usePunchDevice';
 import { ByHandBadge, ByHandMark } from '../hr/ByHand';
 import '../../pages/HR.css';
 
-export function PartnerPunchView({ data, now, busy, onPunch }) {
+export function PartnerPunchView({ data, now, busy, onPunch, dev, onSetUp }) {
   const mine = data.mine;
   const others = (data.partners || []).filter(p => String(p.userId) !== String(mine?.userId));
   const status = partnerMyStatus(mine, now);
@@ -24,11 +26,15 @@ export function PartnerPunchView({ data, now, busy, onPunch }) {
           <strong className="pp-status" aria-live="polite">{status.text}</strong>
           {status.sub && <span className="faint pp-sub">{status.sub}</span>}
         </div>
-        <button type="button" className={`mac-btn ${status.state === 'in' ? 'mac-btn-secondary' : 'mac-btn-primary'} pp-btn`} onClick={onPunch} disabled={busy}>
-          {status.state === 'in' ? <RiLogoutBoxRLine size={18} aria-hidden="true" /> : <RiLoginBoxLine size={18} aria-hidden="true" />}
-          {busy ? 'Saving…' : status.state === 'in' ? 'Punch out' : 'Punch in'}
-        </button>
+        {dev && <DeviceGate dev={dev} className="pp-btn" onSetUp={onSetUp} />}
+        {(!dev || dev.state === 'ready' || dev.state === 'off' || dev.state === 'loading') && (
+          <button type="button" className={`mac-btn ${status.state === 'in' ? 'mac-btn-secondary' : 'mac-btn-primary'} pp-btn`} onClick={onPunch} disabled={busy || dev?.state === 'loading'}>
+            {status.state === 'in' ? <RiLogoutBoxRLine size={18} aria-hidden="true" /> : <RiLoginBoxLine size={18} aria-hidden="true" />}
+            {busy ? 'Saving…' : status.state === 'in' ? 'Punch out' : 'Punch in'}
+          </button>
+        )}
       </div>
+      {dev && dev.state !== 'ready' && <DeviceLine dev={dev} />}
       <div className="pp-others">
         <span className="pp-label">Other partners now</span>
         {others.length === 0
@@ -76,6 +82,13 @@ export default function PartnerPunch() {
     return () => clearInterval(id);
   }, [offset]);
 
+  // Punching works only from the partner's own laptop (a passkey: Windows Hello, Touch ID).
+  const { isPartner } = useAuth();
+  const dev = usePunchDevice(!!data && isPartner);
+  async function setUpLaptop() {
+    try { const d = await dev.setUp(); toast.success(`This laptop is set up for punching (${d?.label || 'laptop'})`); }
+    catch (e) { toast.error('Could not set up this laptop', e); dev.reload(); }
+  }
   // Punching out first asks what the time went on (required); the punch follows the save.
   const [workAsk, setWorkAsk] = useState(false);
   function startPunch() {
@@ -87,7 +100,7 @@ export default function PartnerPunch() {
     const wasIn = !!data?.mine?.in;
     setBusy(true);
     try {
-      const d = await partnerAttendanceAPI.punch();
+      const d = await dev.punch();
       apply(d);
       toast.success(wasIn ? `Punched out at ${fmtTime(d?.mine?.punchOut || d?.now)}` : `Punched in at ${fmtTime(d?.now)}`);
     } catch (e) { toast.error('Could not punch', e); }
@@ -97,7 +110,7 @@ export default function PartnerPunch() {
   if (!data) return null;
   return (
     <>
-      <PartnerPunchView data={data} now={clock.now} busy={busy} onPunch={startPunch} />
+      <PartnerPunchView data={data} now={clock.now} busy={busy} onPunch={startPunch} dev={dev} onSetUp={setUpLaptop} />
       <WorkLogDialog open={workAsk} required date={data.mine?.date || todayIST()} submitLabel="Save and punch out"
         workedMinutes={(data.mine?.sessions || []).reduce((s, x) => s + partnerSessionMinutes(x, clock.now), 0)}
         onClose={() => setWorkAsk(false)} onSaved={() => { setWorkAsk(false); punch(); }} />

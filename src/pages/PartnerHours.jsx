@@ -28,6 +28,8 @@ import {
 import {
   PRESETS, presetRange, rangeProblem, analyse, hoursTable, tableCsv, fmtHours, fmtTimeOfDay, dayLabel, spanLabel, daysInRange,
 } from '../lib/partnerHours';
+import { DeviceGate, DeviceLine, usePunchDevice } from '../components/hr/usePunchDevice';
+import PunchLaptops from '../components/hr/PunchLaptops';
 import WorkLogDialog from '../components/work/WorkLogDialog';
 import WorkAnalytics from '../components/work/WorkAnalytics';
 import './HR.css';
@@ -41,7 +43,7 @@ const GROUP_WORD = { day: 'day', week: 'week', month: 'month' };
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ── 1. My punch card ──────────────────────────────────────────────
-function PunchCard({ data, now, busy, onPunch }) {
+function PunchCard({ data, now, busy, onPunch, dev, onSetUp }) {
   const mine = data.mine;
   const status = partnerMyStatus(mine, now);
   const others = (data.partners || []).filter(p => String(p.userId) !== String(mine?.userId));
@@ -55,11 +57,15 @@ function PunchCard({ data, now, busy, onPunch }) {
           <strong className="ph-punch-status" aria-live="polite">{status.text}</strong>
           {status.sub && <span className="faint ph-punch-sub">{status.sub}</span>}
         </div>
-        <button type="button" className={`mac-btn ${status.state === 'in' ? 'mac-btn-secondary' : 'mac-btn-primary'} ph-punch-btn`} onClick={onPunch} disabled={busy}>
-          {status.state === 'in' ? <RiLogoutBoxRLine size={20} aria-hidden="true" /> : <RiLoginBoxLine size={20} aria-hidden="true" />}
-          {busy ? 'Saving…' : status.state === 'in' ? 'Punch out' : 'Punch in'}
-        </button>
+        <DeviceGate dev={dev} className="ph-punch-btn" onSetUp={onSetUp} />
+        {(dev.state === 'ready' || dev.state === 'off' || dev.state === 'loading') && (
+          <button type="button" className={`mac-btn ${status.state === 'in' ? 'mac-btn-secondary' : 'mac-btn-primary'} ph-punch-btn`} onClick={onPunch} disabled={busy || dev.state === 'loading'}>
+            {status.state === 'in' ? <RiLogoutBoxRLine size={20} aria-hidden="true" /> : <RiLoginBoxLine size={20} aria-hidden="true" />}
+            {busy ? 'Saving…' : status.state === 'in' ? 'Punch out' : 'Punch in'}
+          </button>
+        )}
       </div>
+      <DeviceLine dev={dev} />
       {sessions.length > 0 && (
         <ul className="ph-chips" aria-label="My sessions today">
           {sessions.map(s => (
@@ -373,6 +379,12 @@ export default function PartnerHours() {
 
   const refresh = useCallback(() => { loadToday(); loadRange(range.from, range.to, { quiet: true }); }, [loadToday, loadRange, range]);
 
+  // Punching works only from the partner's own laptop (a passkey: Windows Hello, Touch ID).
+  const dev = usePunchDevice(isPartner);
+  async function setUpLaptop() {
+    try { const d = await dev.setUp(); toast.success(`This laptop is set up for punching (${d?.label || 'laptop'})`); }
+    catch (e) { toast.error('Could not set up this laptop', e); dev.reload(); }
+  }
   function startPunch() {
     if (punching) return;
     if (data?.mine?.in) setWorkAsk(true); else punch();
@@ -382,7 +394,7 @@ export default function PartnerHours() {
     const wasIn = !!data?.mine?.in;
     setPunching(true);
     try {
-      const d = await partnerAttendanceAPI.punch();
+      const d = await dev.punch();
       applyToday(d);
       toast.success(wasIn ? `Punched out at ${fmtTime(d?.mine?.punchOut || d?.now)}` : `Punched in at ${fmtTime(d?.now)}`);
       loadRange(range.from, range.to, { quiet: true });
@@ -447,7 +459,9 @@ export default function PartnerHours() {
         {dataError && !data ? <ErrorPanel title="Could not load today" error={dataError} onRetry={loadToday} />
           : !data ? <SkeletonRows rows={2} />
           : isSuperAdmin ? <PartnersNowCard data={data} now={clock.now} />
-          : <PunchCard data={data} now={clock.now} busy={punching} onPunch={startPunch} />}
+          : <PunchCard data={data} now={clock.now} busy={punching} onPunch={startPunch} dev={dev} onSetUp={setUpLaptop} />}
+
+        {isSuperAdmin && <PunchLaptops />}
 
         <section className="mac-card ph-controls" aria-label="Range">
           <Chips label="Range" value={preset} onChange={pickPreset} options={PRESETS.map(([value, label]) => ({ value, label }))} />

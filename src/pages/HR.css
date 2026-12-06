@@ -514,3 +514,13 @@
 /* in a calendar day there is room for the pencil only; the legend spells it out */
 .hr-cal-day .hr-cal-hand { padding: 2px 5px; }
 .hr-cal-day .hr-cal-hand > span { display: none; }
+
+/* Where a partner can punch from (usePunchDevice) */
+.pd-line { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+.pd-line svg { flex-shrink: 0; margin-top: 1px; }
+.pd-line.is-warn { color: var(--warn); }
+.pd-devices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.pd-devices li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.pd-devices li:last-child { border-bottom: 0; }
+.pd-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pd-who span { font-size: 12.5px; color: var(--ink-2); }
