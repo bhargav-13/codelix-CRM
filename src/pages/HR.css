@@ -299,6 +299,7 @@
 .req-card { display: flex; flex-direction: column; gap: 14px; padding: 16px; min-width: 0; }
 .req-card.is-pending { border-left: 3px solid var(--warn); }
 .req-head { display: flex; align-items: center; gap: 12px; }
+.req-badges { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; }
 .req-title { flex: 1; min-width: 0; }
 .req-title h3 { margin: 0; font-size: var(--fs-lg, 16px); font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .req-title p { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--ink-2); }

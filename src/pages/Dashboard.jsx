@@ -18,6 +18,7 @@ import { inr } from '../lib/money';
 import { IbcsBars } from '../components/charts/ibcs';
 import TodayAttendance from '../components/dashboard/TodayAttendance';
 import PartnerPunch from '../components/dashboard/PartnerPunch';
+import WorkAnalytics from '../components/work/WorkAnalytics';
 
 const fmt = n => inr(n);
 const longDate = () => new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -202,6 +203,9 @@ export function DashboardView({ data, subtitle }) {
 
         {/* Who is in today: only for a partner in charge of attendance (the others are refused it) */}
         <TodayAttendance />
+
+        {/* Where everyone's time went: what partners and employees fill in when they punch out */}
+        <WorkAnalytics title="Time by project and kind of work" />
 
         <div className="rg-3">
           {/* Finance summary */}

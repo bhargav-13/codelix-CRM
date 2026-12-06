@@ -24,13 +24,19 @@
 .ib-fig figcaption { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); margin-bottom: 6px; }
 .ib-cols { display: flex; align-items: stretch; padding-top: 18px; padding-bottom: 2px; box-sizing: content-box; }
 .ib-col { position: relative; flex: 1 1 0; min-width: 0; }
+.ib-collabels small { display: block; font-size: 10px; line-height: 12px; color: var(--ink-3); }
 .ib-zero { position: absolute; left: 0; right: 0; height: 1px; background: var(--ink-2); z-index: 2; }
 .ib-colbar { position: absolute; left: 50%; width: min(34px, 56%); transform: translateX(-50%); background: var(--ink); z-index: 1; }
 .ib-colbar.is-cmp { background: var(--line-strong); transform: translateX(-78%); z-index: 0; }
 .ib-colbar.is-bad { background: var(--bad); }
 .ib-colval { position: absolute; left: 50%; transform: translateX(-50%); font-size: 11px; line-height: 14px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; z-index: 3; }
 .ib-collabels { display: flex; margin-top: 6px; }
-.ib-collabels span { flex: 1 1 0; min-width: 0; text-align: center; font-size: 11px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+.ib-collabels span { flex: 1 1 0; min-width: 0; text-align: center; font-size: 11px; line-height: 14px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.ib-fig { container-type: inline-size; }
+/* Values on narrow multiples: smaller, so neighbours do not run into each other */
+@container (max-width: 420px) { .ib-colval { font-size: 9.5px; letter-spacing: -0.2px; } .ib-collabels span { font-size: 10px; } }
+/* Too narrow for every month name: every other one (the year line stays under the first) */
+@container (max-width: 300px) { .ib-collabels span:nth-child(even) { visibility: hidden; } .ib-colval { font-size: 9px; } }
 .ib-multiples { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 20px; }
 
 /* Pin for a rate */

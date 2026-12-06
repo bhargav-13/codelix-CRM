@@ -18,13 +18,15 @@ import {
 } from '../lib/hr';
 import { MonthNav, Notice, TabBar } from '../components/hr/parts';
 import AttendanceAnalytics from '../components/hr/AttendanceAnalytics';
+import WorkLogDialog from '../components/work/WorkLogDialog';
+import WorkAnalytics from '../components/work/WorkAnalytics';
 import HolidayCalendar from '../components/hr/HolidayCalendar';
-import CorrectionRequests from '../components/hr/CorrectionRequests';
+import CorrectionRequests, { loadAttendanceRequests } from '../components/hr/CorrectionRequests';
 import PayableDays from '../components/hr/PayableDays';
 import NotInCharge from '../components/hr/NotInCharge';
 import { ByHandBadge, ByHandLegend, ByHandLine, ByHandMark } from '../components/hr/ByHand';
 import { employeesDB, settingsDB } from '../lib/db';
-import { Home, Wifi, WifiOff, CheckCircle2, Edit2, Info, LayoutGrid, Lock, LogIn, LogOut, Pencil, ScanFace, Table2, Timer, Users } from 'lucide-react';
+import { ClipboardList, Home, Wifi, WifiOff, CheckCircle2, Edit2, Info, LayoutGrid, Lock, LogIn, LogOut, Pencil, ScanFace, Table2, Timer, Users } from 'lucide-react';
 import { mailAPI } from '../lib/mail';
 import './HR.css';
 
@@ -98,7 +100,13 @@ function TodayCard({ today, now, policy, holidayName, net, punching, onPunch }) 
   const halfBelow = (+policy?.halfDayBelowHours || 0) * 60;
   const reason = today.reason
     || (today.status === 'HOLIDAY' && holidayName ? `Today is a holiday (${holidayName}).` : OFF_REASON[today.status]) || '';
-  const kind = today.punchIn && today.punchOut ? 'done' : today.punchIn ? 'in' : reason ? 'off' : 'waiting';
+  // On a work-from-home day, punches made from outside the office wait for the partner in charge
+  // of attendance: until then they are shown here, and the next press follows on from them.
+  const pending = today.pendingPunches || [];
+  const pendingIn = pending.find(p => p.kind === 'IN');
+  const pendingOut = pending.filter(p => p.kind === 'OUT').slice(-1)[0];
+  const inAt = today.punchIn || pendingIn?.punchedAt || null;
+  const kind = (today.punchIn && today.punchOut) || (inAt && pendingOut) ? 'done' : inAt ? 'in' : reason ? 'off' : 'waiting';
   // Punching from the app: on when a partner has entered the office network, usable only on it.
   // Flexible start: whoever comes in within the buffer is on time, and their day ends that much
   // later. In at 10:30 with an 8-hour day means out at 6:30.
@@ -109,7 +117,7 @@ function TodayCard({ today, now, policy, holidayName, net, punching, onPunch }) 
   // An approved work-from-home day: the punch may come from anywhere.
   const atHome = !!(today.workFromHome || net?.workFromHome);
   const canPunchHere = !!net?.onOfficeNetwork || atHome;
-  const sinceIn = today.punchIn ? Math.floor((now - new Date(today.punchIn).getTime()) / 60000) : 0;
+  const sinceIn = inAt ? Math.floor((now - new Date(inAt).getTime()) / 60000) : 0;
   const tooSoon = kind === 'in' && sinceIn >= 0 && sinceIn < 30;
   // The server is on this same computer (a local test): it always sees "this computer", whatever WiFi it is on.
   const localTest = /^(127\.|::1$|0:0:0:0:0:0:0:1$)/.test(net?.address || '');
@@ -120,8 +128,8 @@ function TodayCard({ today, now, policy, holidayName, net, punching, onPunch }) 
         <div className="hr-clock-date">{fmtLongDate(clock)}{policy?.officeStart ? ` · Office hours ${fmtTime(policy.officeStart)} – ${fmtTime(policy.officeEnd)}${+policy.lateAfterMinutes > 0 ? `, come in up to ${policy.lateAfterMinutes} min later and leave that much later` : ''}` : ''}</div>
         <div className="hr-today-facts">
           <div className="hr-fact"><span>Status</span><span><StatusBadge status={today.status} />{atHome && <Badge color="purple" icon={Home}>WFH</Badge>}<ByHandBadge hand={dayByHand(today)} /></span></div>
-          <div className="hr-fact"><span>In</span><span>{fmtTime(today.punchIn)}</span></div>
-          <div className="hr-fact"><span>Out</span><span>{fmtTime(today.punchOut)}</span></div>
+          <div className="hr-fact"><span>In</span><span>{today.punchIn ? fmtTime(today.punchIn) : pendingIn ? <>{fmtTime(pendingIn.punchedAt)} <Badge color="orange">Waiting</Badge></> : '—'}</span></div>
+          <div className="hr-fact"><span>Out</span><span>{pendingOut ? <>{fmtTime(pendingOut.punchedAt)} <Badge color="orange">Waiting</Badge></> : fmtTime(today.punchOut)}</span></div>
           {dayEnds && <div className="hr-fact"><span>{today.punchOut ? 'Full day was until' : 'Your day ends at'}</span><span>{fmtTime(dayEnds)}</span></div>}
           <div className="hr-fact"><span>{today.punchOut || !today.punchIn ? 'Worked' : 'Worked so far'}</span><span>{today.punchIn ? fmtMinutes(live) : '—'}</span></div>
         </div>
@@ -131,7 +139,7 @@ function TodayCard({ today, now, policy, holidayName, net, punching, onPunch }) 
           {kind === 'done' ? <CheckCircle2 size={26} aria-hidden="true" /> : <ScanFace size={26} aria-hidden="true" />}
           <strong>
             {kind === 'done' ? 'Done for the day'
-              : kind === 'in' ? `In since ${fmtTime(today.punchIn)}`
+              : kind === 'in' ? `In since ${fmtTime(inAt)}${today.punchIn ? '' : ' (waiting)'}`
               : kind === 'off' ? 'No work today'
               : byApp ? 'Not punched in yet' : 'Not scanned in yet'}
           </strong>
@@ -143,7 +151,8 @@ function TodayCard({ today, now, policy, holidayName, net, punching, onPunch }) 
               {punching ? 'Saving…' : kind === 'done' ? 'Punch out again' : kind === 'in' ? 'Punch out' : 'Punch in'}
             </button>
             <p className={`hr-net ${canPunchHere ? 'is-on' : 'is-off'}`} role="status">
-              {atHome ? 'Approved work-from-home day: you can punch from anywhere.'
+              {atHome && !net?.onOfficeNetwork ? 'Approved work-from-home day: punch from anywhere. Each punch goes to the partner in charge of attendance and counts, at the time you made it, once they approve it.'
+                : atHome ? 'Approved work-from-home day. You are on the office WiFi, so your punch counts straight away.'
                 : localTest ? 'Local test site: the server runs on this computer, so the WiFi check cannot be tested here. It works on the live site.'
                 : net.onOfficeNetwork ? 'You are on the office WiFi.'
                 : `You are not on the office WiFi${net.address ? ` (your address is ${net.address})` : ''}. Punching in and out works only on the office WiFi: connect to it and try again. If you missed a punch, pick the day below and request a correction.`}
@@ -160,9 +169,15 @@ function TodayCard({ today, now, policy, holidayName, net, punching, onPunch }) 
             : 'Scan your face on the office device when you arrive. It shows up here within a minute or two.'}
         </p>
       </div>
-      {(reason || dayByHand(today) || (kind === 'in' && dayEnds) || leftEarly || today.status === 'LATE' || today.status === 'HALF_DAY' || (kind === 'in' && halfBelow > 0 && live < halfBelow)) && (
+      {(reason || pending.length > 0 || dayByHand(today) || (kind === 'in' && dayEnds) || leftEarly || today.status === 'LATE' || today.status === 'HALF_DAY' || (kind === 'in' && halfBelow > 0 && live < halfBelow)) && (
         <div className="hr-today-notes">
           <ByHandLine hand={dayByHand(today)} />
+          {pending.length > 0 && (
+            <Notice tone="info" icon={Home}>
+              Waiting for approval: {pending.map(p => `${p.kind === 'IN' ? 'in' : 'out'} at ${fmtTime(p.punchedAt)}`).join(', ')}.
+              {' '}They count on your attendance once the partner in charge of attendance approves them.
+            </Notice>
+          )}
           {reason && <Notice tone="info" icon={Info}>{reason}</Notice>}
           {kind === 'in' && dayEnds && <Notice tone="info" icon={Info}>You came in at {fmtTime(today.punchIn)}, so a full day of {fmtNum(policy.fullDayHours)} hours ends at {fmtTime(dayEnds)}.</Notice>}
           {leftEarly && today.status !== 'HALF_DAY' && <Notice>You worked {fmtMinutes(today.workedMinutes)}, which is {fmtMinutes(fullMinutes - today.workedMinutes)} short of a full day of {fmtNum(policy.fullDayHours)} hours.</Notice>}
@@ -252,13 +267,26 @@ function MyAttendance() {
       setClock({ offset, now: Date.now() + offset });
     } catch (e) { console.error(e); setTodayError(e); }
   }, []);
+  // Punching out first asks what the day went on (required): the punch follows the save.
+  const [workAsk, setWorkAsk] = useState(false);
+  const [workKey, setWorkKey] = useState(0);
+  const isOutNext = !!(today?.punchIn || today?.pendingPunches?.length);
+  function startPunch() {
+    if (punching) return;
+    if (isOutNext) setWorkAsk(true);
+    else punch();
+  }
   async function punch() {
     if (punching) return;
     setPunching(true);
+    const waitingBefore = today?.pendingPunches?.length || 0;
     try {
       const t = await attendanceAPI.punch();
       setToday(t);
-      toast.success(t?.punchOut ? `Punched out at ${fmtTime(t.punchOut)}` : `Punched in at ${fmtTime(t?.punchIn)}`);
+      if ((t?.pendingPunches?.length || 0) > waitingBefore) {
+        const p = t.pendingPunches[t.pendingPunches.length - 1];
+        toast.success(`Punch ${p.kind === 'IN' ? 'in' : 'out'} at ${fmtTime(p.punchedAt)} sent for approval`);
+      } else toast.success(t?.punchOut ? `Punched out at ${fmtTime(t.punchOut)}` : `Punched in at ${fmtTime(t?.punchIn)}`);
       loadToday();
     } catch (e) {
       toast.error('Could not punch', e);
@@ -352,7 +380,7 @@ function MyAttendance() {
       <div className="page-body">
         {todayError && !today ? <ErrorPanel title="Could not load today’s attendance" error={todayError} onRetry={loadToday} />
           : !today ? <SkeletonRows rows={3} />
-          : <TodayCard today={today} now={clock.now} policy={policy} holidayName={holidayNames.get(todayDate)} net={net} punching={punching} onPunch={punch} />}
+          : <TodayCard today={today} now={clock.now} policy={policy} holidayName={holidayNames.get(todayDate)} net={net} punching={punching} onPunch={startPunch} />}
 
         <section className="mac-card hr-card" aria-label="My month">
           <div className="hr-head-row">
@@ -412,8 +440,18 @@ function MyAttendance() {
             </ul>
           </section>
         )}
+        <WorkAnalytics own refreshKey={workKey} title="What my time went on"
+          action={todayDate && <button type="button" className="mac-btn mac-btn-secondary" onClick={() => setWorkAsk('edit')}><ClipboardList size={15} aria-hidden="true" /> Fill in today’s work</button>} />
         <AttendanceAnalytics own />
       </div>
+
+      {todayDate && (
+        <WorkLogDialog open={!!workAsk} date={todayDate} required={workAsk === true}
+          workedMinutes={today?.punchIn ? Math.max(+today.workedMinutes || 0, Math.floor((clock.now - new Date(today.punchIn).getTime()) / 60000)) : null}
+          submitLabel={workAsk === true ? 'Save and punch out' : 'Save'}
+          onClose={() => setWorkAsk(false)}
+          onSaved={() => { const out = workAsk === true; setWorkAsk(false); setWorkKey(k => k + 1); if (out) punch(); else toast.success('Saved what you worked on'); }} />
+      )}
 
       <Modal isOpen={!!ask} onClose={() => !sending && setAsk(null)} title="Request a correction"
         description={ask ? fmtDayLong(ask.date) : ''}
@@ -1004,7 +1042,7 @@ function RulesTab() {
 // Only the super admin can change a punch by hand: it sees the same team view with the
 // correction form in the day sheet, and the partner in charge reads the day there.
 function TeamAttendance() {
-  const { isAttendanceManager, isSuperAdmin } = useAuth();
+  const { isAttendanceManager, isSuperAdmin, isPartner } = useAuth();
   const seesTeam = isAttendanceManager || isSuperAdmin;
   const [params] = useSearchParams();
   const focusId = params.get('employee');
@@ -1012,13 +1050,15 @@ function TeamAttendance() {
   const [pending, setPending] = useState(0);
   useEffect(() => {
     if (!seesTeam) return;
-    correctionsAPI.list('PENDING').then(l => setPending(l.length)).catch(e => console.error(e));
+    loadAttendanceRequests('PENDING').then(l => setPending(l.length)).catch(e => console.error(e));
   }, [seesTeam]);
   const requests = ['requests', pending ? `Requests (${pending})` : 'Requests'];
   // The super admin: the team, the requests and the holidays to read. Analytics, the rules and
   // editing holidays need endpoints it is refused, so they are not offered (and never asked for).
+  // "Work by project": what everyone filled in at punch out. Every partner sees it.
   const tabs = isSuperAdmin ? [['team', 'Team'], requests, ['holidays', 'Holidays']]
-    : isAttendanceManager ? [['team', 'Team'], ['analytics', 'Analytics'], requests, ['holidays', 'Holidays'], ['rules', 'Rules']]
+    : isAttendanceManager ? [['team', 'Team'], ['analytics', 'Analytics'], ['work', 'Work by project'], requests, ['holidays', 'Holidays'], ['rules', 'Rules']]
+    : isPartner ? [['work', 'Work by project'], ['holidays', 'Holidays'], ['rules', 'Rules']]
     : [['holidays', 'Holidays'], ['rules', 'Rules']];
   const tab = tabs.some(([k]) => k === picked) ? picked : tabs[0][0];
   return (
@@ -1030,6 +1070,7 @@ function TeamAttendance() {
         <TabBar label="Attendance sections" value={tab} onChange={setTab} tabs={tabs} />
         {tab === 'team' && <TeamTab focusId={focusId} canEdit />}
         {tab === 'analytics' && <AttendanceAnalytics />}
+        {tab === 'work' && <WorkAnalytics title="Everyone’s time by project and kind of work" />}
         {tab === 'holidays' && <HolidayCalendar readOnly={isSuperAdmin} />}
         {tab === 'rules' && <RulesTab />}
         {tab === 'requests' && <CorrectionRequests onCount={setPending} />}

@@ -101,6 +101,32 @@ export const correctionsAPI = {
   reject: (id, note) => http.post(`/attendance/correction-requests/${enc(id)}/reject`, { note }),
 };
 
+// ─── Punches made from home ──────────────────────────────────────
+// On a work-from-home day a punch from outside the office is not stored straight away: it waits
+// for the partner in charge of attendance, and counts from the time it was made once approved.
+// The punch itself creates the request (attendanceAPI.punch); today() lists what is still waiting.
+// PunchRequest = { id, employeeId, employeeName, date, punchedAt, kind: IN|OUT, status, decidedBy, decidedAt, decisionNote }
+export const punchRequestsAPI = {
+  mine: () => list(http.get('/attendance/punch-requests/mine')),
+  cancel: id => http.post(`/attendance/punch-requests/${enc(id)}/cancel`),
+  list: status => list(http.get(`/attendance/punch-requests${query({ status })}`)),
+  approve: (id, note) => http.post(`/attendance/punch-requests/${enc(id)}/approve`, { note: note || null }),
+  reject: (id, note) => http.post(`/attendance/punch-requests/${enc(id)}/reject`, { note }),
+};
+
+// ─── A partner's "add / fix my session" requests ────────────────
+// Partner: create / mine / cancel (own). The partner in charge of attendance (never for their own)
+// or the super admin: list / approve / reject. sessionId empty = add a session they forgot.
+export const partnerFixAPI = {
+  create: ({ date, sessionId, punchIn, punchOut, reason }) =>
+    http.post('/partner-attendance/fix-requests', { date, sessionId: sessionId || null, punchIn, punchOut: punchOut || null, reason }),
+  mine: () => list(http.get('/partner-attendance/fix-requests/mine')),
+  cancel: id => http.post(`/partner-attendance/fix-requests/${enc(id)}/cancel`),
+  list: status => list(http.get(`/partner-attendance/fix-requests${query({ status })}`)),
+  approve: (id, note) => http.post(`/partner-attendance/fix-requests/${enc(id)}/approve`, { note: note || null }),
+  reject: (id, note) => http.post(`/partner-attendance/fix-requests/${enc(id)}/reject`, { note }),
+};
+
 // ─── Salary bank details / UPI change requests ──────────────────
 // The employee asks; the HR record changes only when a partner approves.
 export const bankChangesAPI = {

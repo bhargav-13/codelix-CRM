@@ -120,12 +120,26 @@ export const workSprints = {
 
 // ── Time logs ─────────────────────────────────────────────────────
 export const workTime = {
-  list: async ({ from, to } = {}) => ((await http.get(`/time-logs${query({ from, to })}`)) || []).map(toLog),
+  // partners get everyone's unless `mine`; an employee always gets their own.
+  // A log: { id, taskId, projectId, projectName, activityId, activityName, personKind, personId, personName, minutes, logDate, note, source }
+  list: async ({ from, to, mine } = {}) => ((await http.get(`/time-logs${query({ from, to, mine: mine ? true : undefined })}`)) || []).map(toLog),
+  // The punch-out form: replaces that day's form lines. entries: [{ projectId | activityId, minutes, note }]
+  saveDay: async (logDate, entries) => ((await http.put('/time-logs/day', {
+    logDate,
+    entries: entries.map(e => ({ projectId: e.projectId || null, activityId: e.activityId || null, minutes: Math.round(e.minutes), note: e.note || null })),
+  })) || []).map(toLog),
   // the server records whose time this is
   create: async l => toLog(await http.post('/time-logs', {
     taskId: l.taskId || null, projectId: l.projectId || null, minutes: Math.round(l.minutes), logDate: l.logDate, note: l.note || null,
   })),
   remove: async id => { await http.del(`/time-logs/${id}`); },
+};
+
+// ── Kinds of work besides projects ("Internal meeting") ──────────
+// Anyone adds one from the punch-out form; everyone can pick it. Adding a name that exists returns it.
+export const workKinds = {
+  list: async () => (await http.get('/work-activities')) || [],
+  create: async name => http.post('/work-activities', { name }),
 };
 
 // ── Activity ──────────────────────────────────────────────────────

@@ -54,7 +54,9 @@ export function IbcsBars({ rows, format = num, share = false, tone = 'brand', em
 // Values over time. points: [{ label, value, cmp? }]; cmp draws the comparison column behind.
 // max: pass the same number to several charts so they share one scale (small multiples).
 // negBad: a value below zero is drawn red (a loss).
-export function IbcsColumns({ points, format = num, height = 150, max, negBad = false, tone = 'brand', label }) {
+// below: keep room under the zero line for a negative value's number even when this chart has
+// none, so small multiples side by side keep their month names on one line.
+export function IbcsColumns({ points, format = num, height = 150, max, negBad = false, tone = 'brand', label, below = false }) {
   const all = points.flatMap(p => [p.value, p.cmp ?? 0]);
   const hi = Math.max(max ?? 0, 0, ...all) || 1;
   const lo = Math.min(0, ...all);
@@ -64,10 +66,18 @@ export function IbcsColumns({ points, format = num, height = 150, max, negBad = 
   const place = v => (v >= 0
     ? { bottom: `${zero}%`, height: `${(v / span) * 100}%` }
     : { top: `${100 - zero}%`, height: `${(-v / span) * 100}%` });
+  // A value below zero writes its number under the bar: keep room for it above the month names.
+  const room = lo < 0 || below ? 18 : 2;
+  // "Nov '26" is split in two lines: the month always, the year only where it starts or changes,
+  // so twelve months fit in a narrow chart without being cut.
+  const parts = points.map(p => {
+    const m = /^(.+?)\s+'(\d{2})$/.exec(String(p.label));
+    return m ? { month: m[1], year: `'${m[2]}` } : { month: String(p.label), year: '' };
+  });
   return (
     <figure className="ib-fig">
       {label && <figcaption>{label}</figcaption>}
-      <div className="ib-cols" style={{ height }} role="img" aria-label={`${label || 'Values'}: ${points.map(p => `${p.label} ${format(p.value)}`).join(', ')}`}>
+      <div className="ib-cols" style={{ height, paddingBottom: room }} role="img" aria-label={`${label || 'Values'}: ${points.map(p => `${p.label} ${format(p.value)}`).join(', ')}`}>
         {points.map((p, i) => (
           <div key={`${p.label}-${i}`} className="ib-col" title={`${p.label}: ${format(p.value)}`}>
             <span className="ib-zero" style={{ bottom: `${zero}%` }} />
@@ -80,7 +90,12 @@ export function IbcsColumns({ points, format = num, height = 150, max, negBad = 
         ))}
       </div>
       <div className="ib-collabels" aria-hidden="true">
-        {points.map((p, i) => <span key={`${p.label}-${i}`}>{i % every === 0 ? p.label : ''}</span>)}
+        {points.map((p, i) => {
+          if (i % every !== 0) return <span key={`${p.label}-${i}`} />;
+          const { month, year } = parts[i];
+          const showYear = year && (i === 0 || parts[i - every]?.year !== year);
+          return <span key={`${p.label}-${i}`} title={p.label}>{month}{year && <small>{showYear ? year : ' '}</small>}</span>;
+        })}
       </div>
     </figure>
   );

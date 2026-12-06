@@ -14,6 +14,7 @@ import {
   RowMenu, Avatar, fmtMoney, fmtDate, todayLocal,
 } from '../components/ui/kit';
 import { Plus, Edit2, Trash2, History, IndianRupee, FolderKanban, Briefcase, Wallet, Clock, Archive, X, CalendarDays, User, ListChecks, Receipt, Building2, FileText, CalendarRange, HandHeart, ShieldCheck } from 'lucide-react';
+import WorkAnalytics from '../components/work/WorkAnalytics';
 import Kpis from '../components/crm/Kpis';
 import './Projects.css';
 
@@ -507,6 +508,7 @@ function ProjectDetail({ proj, startAddPayment, moving, onSavePayment, onAskDele
       )}
       </div>
       </div>
+      <WorkAnalytics projectId={proj.id} title="Time spent on this project" />
     </>
   );
 }

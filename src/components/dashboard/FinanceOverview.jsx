@@ -63,6 +63,7 @@ export default function FinanceOverview({ txs, projects }) {
   }, [txs, now, opts, ctx]);
 
   const trendMax = Math.max(1, ...trend.flatMap(t => [t.revenue, t.expense, t.profit]));
+  const anyLoss = trend.some(t => t.profit < 0);   // the three charts keep one baseline
   const receivables = useMemo(() => computeReceivables(projects), [projects]);
   const { cur, prev, yoy } = view;
 
@@ -122,9 +123,9 @@ export default function FinanceOverview({ txs, projects }) {
       <div>
         <IbcsTitle what="Revenue, expenses and net profit" unit="₹" when="Last 12 months, actual" />
         <div className="ib-multiples" style={{ '--n': 3, marginTop: 12 }}>
-          <IbcsColumns label="Revenue" tone="brand" height={130} format={fmtCompact} max={trendMax} points={trend.map(t => ({ label: t.label, value: t.revenue }))} />
-          <IbcsColumns label="Expenses" tone="warn" height={130} format={fmtCompact} max={trendMax} points={trend.map(t => ({ label: t.label, value: t.expense }))} />
-          <IbcsColumns label="Net profit" tone="good" height={130} format={fmtCompact} max={trendMax} negBad points={trend.map(t => ({ label: t.label, value: t.profit }))} />
+          <IbcsColumns below={anyLoss} label="Revenue" tone="brand" height={130} format={fmtCompact} max={trendMax} points={trend.map(t => ({ label: t.label, value: t.revenue }))} />
+          <IbcsColumns below={anyLoss} label="Expenses" tone="warn" height={130} format={fmtCompact} max={trendMax} points={trend.map(t => ({ label: t.label, value: t.expense }))} />
+          <IbcsColumns below={anyLoss} label="Net profit" tone="good" height={130} format={fmtCompact} max={trendMax} negBad points={trend.map(t => ({ label: t.label, value: t.profit }))} />
         </div>
       </div>
 

@@ -6,7 +6,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RiLoginBoxLine, RiLogoutBoxRLine, RiTimeLine } from '@remixicon/react';
 import { useToast } from '../ui/kit';
-import { partnerAttendanceAPI, partnerMyStatus, partnerOtherStatus, partnerDayByHand, partnerDayHandText, fmtTime } from '../../lib/hr';
+import { partnerAttendanceAPI, partnerMyStatus, partnerOtherStatus, partnerDayByHand, partnerDayHandText, partnerSessionMinutes, fmtTime, todayIST } from '../../lib/hr';
+import WorkLogDialog from '../work/WorkLogDialog';
 import { ByHandBadge, ByHandMark } from '../hr/ByHand';
 import '../../pages/HR.css';
 
@@ -42,7 +43,7 @@ export function PartnerPunchView({ data, now, busy, onPunch }) {
           )}
       </div>
       <div className="pp-foot">
-        <span className="faint">Punch in and out as often as you come and go. Not used for payroll. Only the super admin can add or change a session by hand.</span>
+        <span className="faint">Punch in and out as often as you come and go. When you punch out you are asked what you worked on. Not used for payroll.</span>
         <Link className="link pp-week-link" to="/partner-hours">Partner Hours →</Link>
       </div>
     </section>
@@ -75,6 +76,12 @@ export default function PartnerPunch() {
     return () => clearInterval(id);
   }, [offset]);
 
+  // Punching out first asks what the time went on (required); the punch follows the save.
+  const [workAsk, setWorkAsk] = useState(false);
+  function startPunch() {
+    if (busy) return;
+    if (data?.mine?.in) setWorkAsk(true); else punch();
+  }
   async function punch() {
     if (busy) return;
     const wasIn = !!data?.mine?.in;
@@ -88,5 +95,12 @@ export default function PartnerPunch() {
   }
 
   if (!data) return null;
-  return <PartnerPunchView data={data} now={clock.now} busy={busy} onPunch={punch} />;
+  return (
+    <>
+      <PartnerPunchView data={data} now={clock.now} busy={busy} onPunch={startPunch} />
+      <WorkLogDialog open={workAsk} required date={data.mine?.date || todayIST()} submitLabel="Save and punch out"
+        workedMinutes={(data.mine?.sessions || []).reduce((s, x) => s + partnerSessionMinutes(x, clock.now), 0)}
+        onClose={() => setWorkAsk(false)} onSaved={() => { setWorkAsk(false); punch(); }} />
+    </>
+  );
 }
