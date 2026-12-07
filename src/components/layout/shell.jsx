@@ -4,7 +4,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
   RiArchiveLine, RiCalendarCheckLine, RiChat3Line, RiFileCopy2Line, RiFileList3Line, RiFlightTakeoffLine, RiFolder3Line, RiGroupLine, RiHandCoinLine,
-  RiGlobalLine, RiKanbanView, RiKey2Line, RiLayoutGridLine, RiLineChartLine, RiMoneyRupeeCircleLine, RiShieldCheckLine, RiTeamLine, RiTimeLine,
+  RiFocus3Line, RiGlobalLine, RiKanbanView, RiKey2Line, RiLayoutGridLine, RiLineChartLine, RiMoneyRupeeCircleLine, RiShieldCheckLine, RiTeamLine, RiTimeLine,
 } from '@remixicon/react';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -18,6 +18,7 @@ const PARTNER_NAV = [
     { icon: RiLayoutGridLine, label: 'Dashboard', to: '/', keywords: 'home overview' },
     { icon: RiLineChartLine, label: 'P&L Reports', to: '/reports', keywords: 'profit loss finance report' },
     { icon: RiGlobalLine, label: 'Website', to: '/website', keywords: 'analytics google search console seo clicks impressions traffic sitemap' },
+    { icon: RiFocus3Line, label: 'Strategy Planner', to: '/strategy', keywords: 'strategy sheet goals plan quarterly annual 3 year vision strengths weaknesses opportunities threats swot manpower targets meeting' },
   ] },
   { title: 'Business', items: [
     { icon: RiGroupLine, label: 'CRM', to: '/crm', keywords: 'clients leads customers follow-up' },
