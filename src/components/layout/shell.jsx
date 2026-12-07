@@ -7,6 +7,7 @@ import {
   RiFocus3Line, RiGlobalLine, RiKanbanView, RiKey2Line, RiLayoutGridLine, RiLineChartLine, RiMoneyRupeeCircleLine, RiShieldCheckLine, RiTeamLine, RiTimeLine,
 } from '@remixicon/react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAssociateAccess } from '../../lib/associate';
 
 const noop = () => {};
 export const ShellContext = createContext({ collapsed: false, toggleCollapsed: noop, openPalette: noop, openChangePassword: noop });
@@ -16,15 +17,16 @@ export const useShell = () => useContext(ShellContext);
 const PARTNER_NAV = [
   { title: 'Overview', items: [
     { icon: RiLayoutGridLine, label: 'Dashboard', to: '/', keywords: 'home overview' },
-    { icon: RiLineChartLine, label: 'P&L Reports', to: '/reports', keywords: 'profit loss finance report' },
+    { icon: RiLineChartLine, label: 'P&L Reports', to: '/reports', noAssociate: true, keywords: 'profit loss finance report' },
     { icon: RiGlobalLine, label: 'Website', to: '/website', keywords: 'analytics google search console seo clicks impressions traffic sitemap' },
     { icon: RiFocus3Line, label: 'Strategy Planner', to: '/strategy', keywords: 'strategy sheet goals plan quarterly annual 3 year vision strengths weaknesses opportunities threats swot manpower targets meeting' },
   ] },
   { title: 'Business', items: [
     { icon: RiGroupLine, label: 'CRM', to: '/crm', keywords: 'clients leads customers follow-up' },
     { icon: RiFolder3Line, label: 'Projects', to: '/projects', keywords: 'work payments' },
+    { icon: RiHandCoinLine, label: 'ABbytes share', to: '/associate', shareOnly: true, keywords: 'associate abbytes profit share withdraw agreement' },
     { icon: RiArchiveLine, label: 'Past Projects', to: '/existing-projects', keywords: 'archive existing old' },
-    { icon: RiMoneyRupeeCircleLine, label: 'Transactions', to: '/transactions', keywords: 'money cash bank credit debit expenses' },
+    { icon: RiMoneyRupeeCircleLine, label: 'Transactions', to: '/transactions', noAssociate: true, keywords: 'money cash bank credit debit expenses' },
   ] },
   // `soon: true` shows a "Soon" tag beside the label: the page exists but its feature is not built yet
   { title: 'Documents', items: [
@@ -71,10 +73,13 @@ const SUPER_ADMIN_NAV = [
 
 // The sections this person may see.
 export function useNavSections() {
-  const { isEmployee, isSuperAdmin, isAccessAdmin, can } = useAuth();
+  const { isEmployee, isSuperAdmin, isPartner, isAccessAdmin, can } = useAuth();
+  // ABbytes (the associate) is a partner login: it sees its own share, never Transactions or P&L
+  const { role: shareRole, associateName } = useAssociateAccess(isPartner);
   return useMemo(() => (isSuperAdmin ? SUPER_ADMIN_NAV : isEmployee ? EMPLOYEE_NAV : PARTNER_NAV)
-    .map(s => ({ ...s, items: s.items.filter(i => (isEmployee ? i.always || i.modules.some(m => can(m)) : !i.adminOnly || isAccessAdmin)) }))
-    .filter(s => s.items.length > 0), [isEmployee, isSuperAdmin, isAccessAdmin, can]);
+    .map(s => ({ ...s, items: s.items.filter(i => (isEmployee ? i.always || i.modules.some(m => can(m)) : (!i.adminOnly || isAccessAdmin) && (!i.shareOnly || shareRole === 'viewer' || shareRole === 'associate') && (!i.noAssociate || shareRole !== 'associate')))
+      .map(i => (i.shareOnly ? { ...i, label: shareRole === 'associate' ? 'My profit share' : `${associateName} share` } : i)) }))
+    .filter(s => s.items.length > 0), [isEmployee, isSuperAdmin, isAccessAdmin, can, shareRole, associateName]);
 }
 
 // "bhargav.codelix@gmail.com" → "Bhargav"

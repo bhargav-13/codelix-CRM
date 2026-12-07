@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { PageLoader } from './components/ui/CodelixLoader';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { useAssociateAccess } from './lib/associate';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { ChatProvider } from './contexts/ChatContext';
 import Layout from './components/layout/Layout';
@@ -27,6 +28,7 @@ const PersonProfile = lazy(() => import('./pages/PersonProfile'));
 const Attendance = lazy(() => import('./pages/Attendance'));
 const PartnerHours = lazy(() => import('./pages/PartnerHours'));
 const Strategy = lazy(() => import('./pages/Strategy'));
+const Associate = lazy(() => import('./pages/Associate'));
 const Leave = lazy(() => import('./pages/Leave'));
 const Payroll = lazy(() => import('./pages/Payroll'));
 const Home = lazy(() => import('./pages/Home'));
@@ -51,6 +53,9 @@ const EMPLOYEE_MODULES = [
 
 function AppContent() {
   const { user, loading, hasAccess, isEmployee, isSuperAdmin, isAccessAdmin, mustChangePassword, can } = useAuth();
+  // ABbytes (the associate) signs in as a partner, without Transactions and P&L
+  const isPartnerApp = !!user && hasAccess && !isEmployee && !isSuperAdmin && !mustChangePassword;
+  const { role: shareRole } = useAssociateAccess(isPartnerApp);
 
   if (loading) return <CodelixLoader />;
   if (!user) return <Login />;
@@ -103,6 +108,9 @@ function AppContent() {
   }
 
   // ── Partner: full app (Settings / user access: access admins only) ─
+  // Whether this partner login is ABbytes is asked once; wait for it so no money page flashes up.
+  if (shareRole == null) return <CodelixLoader />;
+  const isAssociate = shareRole === 'associate';
   return (
     <NotificationProvider>
       <ChatProvider>
@@ -110,11 +118,12 @@ function AppContent() {
         <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/"             element={<Dashboard />} />
-          <Route path="/reports"      element={<Reports />} />
+          <Route path="/reports"      element={isAssociate ? <Navigate to="/" replace /> : <Reports />} />
           <Route path="/strategy"     element={<Strategy />} />
+          <Route path="/associate"    element={<Associate />} />
           <Route path="/website"      element={<Website />} />
           <Route path="/crm"          element={<CRM />} />
-          <Route path="/transactions" element={<Transactions />} />
+          <Route path="/transactions" element={isAssociate ? <Navigate to="/" replace /> : <Transactions />} />
           <Route path="/employees"    element={<Employees />} />
           <Route path="/attendance"   element={<Attendance />} />
           <Route path="/partner-hours" element={<PartnerHours />} />

@@ -8,6 +8,7 @@ import { employeesDB, auditDB } from '../lib/db';
 import { MODULES, TEMPLATES, normalizePerms, togglePerm, samePerms, matchTemplate, permSummary, accessDB, attendanceManagersOf, nameList } from '../lib/access';
 import { useAuth } from '../contexts/AuthContext';
 import SuperAdminLogin from '../components/hr/SuperAdminLogin';
+import { associateAPI } from '../lib/associate';
 import './Access.css';
 import { Trash2, KeyRound, Copy, CheckCheck, ShieldOff, History, Power, RefreshCw, AlertTriangle, CalendarCheck, SearchX, Users } from 'lucide-react';
 
@@ -65,6 +66,7 @@ export default function Access() {
   const [copied, setCopied] = useState(false);
   const [confirm, setConfirm] = useState(null);       // { kind, emp } | { kind: 'admin' | 'attendance' | 'requirepw', login, name, next }
   const [showAudit, setShowAudit] = useState(false);
+  const [ab, setAb] = useState(null);                 // { associateName, member } — which employee login is ABbytes
   const hasData = useRef(false);
   const guard = useRef({});
 
@@ -86,6 +88,9 @@ export default function Access() {
     setPhase('ready');
   }, [loadLogins]);
   useEffect(() => { fetchAll(); }, [fetchAll]);
+  useEffect(() => { associateAPI.getMember().then(setAb).catch(e => console.error(e)); }, []);
+  const abName = ab?.associateName || 'ABbytes';
+  const abUserId = ab?.member?.userId || null;
 
   // ── derived ─────────────────────────────────────────────────────
   const people = useMemo(() => {
@@ -99,13 +104,13 @@ export default function Access() {
           access: login ? permSummary(login.permissions) : 'No access',
         };
       }),
-      ...logins.filter(l => l.role === 'partner').map(p => ({
+      ...logins.filter(l => l.role === 'partner' && l.userId !== abUserId).map(p => ({
         key: `p:${p.userId}`, kind: 'partner', login: p, name: p.displayName || p.email, email: p.email || '',
         role: ['Partner', p.isAccessAdmin && 'manages access', p.isAttendanceManager && 'in charge of attendance'].filter(Boolean).join(' · '),
         state: p.mustChangePassword ? 'reset' : 'active', access: 'Full access',
       })),
     ];
-  }, [emps, logins]);
+  }, [emps, logins, abUserId]);
 
   const counts = useMemo(() => ({
     all: people.length,
@@ -268,6 +273,17 @@ export default function Access() {
     setBusy('');
   }
 
+  // Which employee login is ABbytes (the associate under the profit sharing agreement). Only ever one.
+  async function setAssociate(login, name, next) {
+    setBusy('abbytes');
+    try {
+      setAb(await associateAPI.setMember(next ? login.userId : null));
+      await loadLogins();                                // that login just changed between employee and partner
+      toast.success(next ? `${name} is now ${abName}` : `${name} is no longer ${abName}`);
+    } catch (err) { toast.error(`Could not save: ${err?.message || 'something went wrong'}`, err); }
+    setBusy('');
+  }
+
   async function requirePasswordChange(login, name) {
     setBusy('requirepw');
     try {
@@ -300,6 +316,7 @@ export default function Access() {
     if (kind === 'admin') setAccessAdmin(confirm.login, confirm.next);
     else if (kind === 'attendance') setAttendanceManager(confirm.login, confirm.next);
     else if (kind === 'requirepw') requirePasswordChange(confirm.login, confirm.name);
+    else if (kind === 'abbytes') setAssociate(confirm.login, confirm.name, confirm.next);
     else if (kind === 'create') loginAction(e, false);
     else if (kind === 'reset') loginAction(e, true);
     else if (kind === 'revoke') revokeLogin(e);
@@ -326,6 +343,10 @@ export default function Access() {
     requirepw: { title: 'Require new password', label: 'Require new password', danger: false, message: cSelf
       ? 'Require a new password for yourself? You will be signed out, and must choose a new password when you sign in again.'
       : `${cName} keeps their current password for now, but must choose a new one at the next sign-in.` },
+    abbytes: confirm?.next
+      ? { title: `Make ${cName} ${abName}`, label: 'Turn on', danger: false, message: `${cName}’s login will work like a partner’s: partner punching, Partner Hours and every partner page, plus the ${abName} profit share. Never Transactions, P&L or Users & Access. ${cName} is left out of team attendance, leave and payroll, and must sign in again.${
+        ab?.member && ab.member.userId !== confirm?.login?.userId ? ` ${ab.member.name} stops being ${abName}.` : ''}` }
+      : { title: `No longer ${abName}`, label: 'Turn off', message: `${cName} goes back to being an ordinary employee with only the pages ticked below, punching from the office network, and is counted in team attendance and payroll again. The share figures are kept.` },
     discard: { title: 'Discard unsaved changes?', label: 'Discard changes', message: `You changed what ${cName} can access but have not saved it.` },
     secret: { title: 'Close without copying?', label: 'Close anyway', message: 'The temporary password will not be shown again. Make sure you have copied it before closing.' },
   };
@@ -493,7 +514,19 @@ export default function Access() {
             </div>
           </section>
 
-          <section className="acc-section">
+          {selLogin && (
+            <section className="acc-section">
+              <div className="acc-section-head">
+                <h3 className="section-title" id="acc-ab-label">{abName} profit share</h3>
+                <Switch checked={abUserId === selLogin.userId} disabled={!ab || busy === 'abbytes' || sel.state === 'off'} aria-labelledby="acc-ab-label" aria-describedby="acc-ab-note"
+                  onCheckedChange={next => setConfirm({ kind: 'abbytes', login: selLogin, name: emp.name, next })} />
+              </div>
+              <p className="acc-note" id="acc-ab-note">Switch on for the person who is {abName} under the profit sharing agreement. Their login then works like a partner’s: partner punch in and out from their own laptop, Partner Hours and every partner page, plus “My profit share”. Never Transactions, P&L or Users & Access, and Projects is view only. They are left out of team attendance, leave and payroll. All partners see the {abName} share. {
+                ab?.member ? (abUserId === selLogin.userId ? '' : `${abName} now: ${ab.member.name}.`) : `Nobody is ${abName} yet.`}</p>
+            </section>
+          )}
+
+          {!(selLogin && abUserId === selLogin.userId) && <section className="acc-section">
             <div className="acc-section-head">
               <h3 className="section-title">What {first} can open</h3>
               {selLogin && (
@@ -524,7 +557,7 @@ export default function Access() {
                 ))}
               </div>
             </>}
-          </section>
+          </section>}
 
           <section className="acc-section">
             <h3 className="section-title">History</h3>

@@ -11,6 +11,7 @@ import { PersonChip } from '../components/ui/Person';
 import { Skeleton } from '../components/ui/Skeleton';
 import { ErrorPanel, fmtDate, todayLocal } from '../components/ui/kit';
 import { useAuth } from '../contexts/AuthContext';
+import { useAssociateAccess } from '../lib/associate';
 import { clientsDB, transactionsDB, employeesDB, projectsDB, settingsDB } from '../lib/db';
 import { computeBalances } from '../lib/finance';
 import FinanceOverview from '../components/dashboard/FinanceOverview';
@@ -101,6 +102,8 @@ export default function Dashboard() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const { me, displayName } = useAuth();
+  // ABbytes (the associate) never sees transactions: no balances, no profit and loss
+  const noMoney = useAssociateAccess().role === 'associate';
   const firstName = (me?.fullName || displayName || '').trim().split(/\s+/)[0];
   const subtitle = `${firstName ? `${greeting()}, ${firstName}` : greeting()} · ${longDate()}`;
 
@@ -109,15 +112,15 @@ export default function Dashboard() {
     try {
       const [clients, txs, employees, projects, obData] = await Promise.all([
         clientsDB.getAll(),
-        transactionsDB.getAll(),
+        noMoney ? [] : transactionsDB.getAll(),
         employeesDB.getAll(),
         projectsDB.getAll(),
-        settingsDB.get('opening_balances'),
+        noMoney ? null : settingsDB.get('opening_balances'),
       ]);
       const bal = computeBalances(txs, obData || { cash: 0, bank: 0 });
       setData({ clients, txs, employees, projects, bal });
     } catch (e) { console.error(e); setError(e); }
-  }, []);
+  }, [noMoney]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -130,11 +133,11 @@ export default function Dashboard() {
     </div>
   );
 
-  return <DashboardView data={data} subtitle={subtitle} />;
+  return <DashboardView data={data} subtitle={subtitle} noMoney={noMoney} />;
 }
 
 /** Pure view — also rendered with sample data by the dev-only UI preview. */
-export function DashboardView({ data, subtitle }) {
+export function DashboardView({ data, subtitle, noMoney }) {
   const navigate = useNavigate();
   const { clients, txs, employees, projects, bal } = data;
   const today = todayLocal();
@@ -172,12 +175,12 @@ export function DashboardView({ data, subtitle }) {
         {/* Headline tiles + profit & loss */}
         <div className="dash-top">
           <div className="tile-grid">
-            <Tile dark label="Total balance" value={fmt(bal.total)} sub={`Cash ${fmt(bal.cash)} · Bank ${fmt(bal.bank)}`} icon={RiWalletLine} onClick={go('/transactions')} />
+            {!noMoney && <Tile dark label="Total balance" value={fmt(bal.total)} sub={`Cash ${fmt(bal.cash)} · Bank ${fmt(bal.bank)}`} icon={RiWalletLine} onClick={go('/transactions')} />}
             <Tile label="Clients" value={clients.length} sub={`${openLeads.length} open lead${openLeads.length === 1 ? '' : 's'}`} icon={RiGroupLine} onClick={go('/crm')} />
             <Tile label="Active projects" value={activeProjects.length} sub={`${projects.filter(p => p.status === 'Completed').length} completed`} icon={RiFolder3Line} onClick={go('/projects')} />
             <Tile label="Team" value={activeEmployees.length} sub={pendingSalaries.length > 0 ? `${pendingSalaries.length} salary pending` : 'All paid this month'} icon={RiTeamLine} onClick={go('/employees')} />
           </div>
-          <FinanceOverview txs={txs} projects={projects} />
+          {!noMoney && <FinanceOverview txs={txs} projects={projects} />}
         </div>
 
         {/* Things that need attention today */}
@@ -209,7 +212,7 @@ export function DashboardView({ data, subtitle }) {
 
         <div className="rg-3">
           {/* Finance summary */}
-          <section className="mac-card" style={{ padding: 20 }}>
+          {!noMoney && <section className="mac-card" style={{ padding: 20 }}>
             <CardHead title="Finance summary" hint="All time" action="Transactions" onAction={go('/transactions')} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {[
@@ -240,7 +243,7 @@ export function DashboardView({ data, subtitle }) {
                 </div>
               </dl>
             </div>
-          </section>
+          </section>}
 
           {/* Client pipeline */}
           <section className="mac-card" style={{ padding: 20 }}>
@@ -280,7 +283,7 @@ export function DashboardView({ data, subtitle }) {
 
         <div className="rg-3">
           {/* Recent transactions */}
-          <section className="mac-card" style={{ padding: 20 }}>
+          {!noMoney && <section className="mac-card" style={{ padding: 20 }}>
             <CardHead title="Recent transactions" hint="Last 5" action="All" onAction={go('/transactions')} />
             {recentTx.length === 0
               ? <Empty>No transactions yet</Empty>
@@ -299,7 +302,7 @@ export function DashboardView({ data, subtitle }) {
                   </button>
                 );
               })}
-          </section>
+          </section>}
 
           {/* Hot leads */}
           <section className="mac-card" style={{ padding: 20 }}>

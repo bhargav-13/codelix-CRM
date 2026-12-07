@@ -6,6 +6,7 @@ import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { projectsDB, existingProjectsDB, employeesDB, auditDB } from '../lib/db';
 import { useAuth } from '../contexts/AuthContext';
+import { useAssociateAccess } from '../lib/associate';
 import { NumInput } from '../lib/numInput';
 import { PROJECT_TYPES, PROJECT_STATUSES, PAYMENT_METHODS } from '../data/mockData';
 import { usePeople } from '../lib/people';
@@ -158,7 +159,7 @@ function ProjectCard({ p, menu, onOpen }) {
           <h3>{p.projectName}</h3>
           <p><Building2 size={13} aria-hidden="true" />{[p.clientName, p.companyName].filter(Boolean).join(' · ') || 'No client set'}</p>
         </div>
-        <div className="proj-row-actions" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}><RowMenu items={menu} label={`Actions for ${p.projectName}`} /></div>
+        {menu.length > 0 && <div className="proj-row-actions" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}><RowMenu items={menu} label={`Actions for ${p.projectName}`} /></div>}
       </header>
 
       <div className="proj-badges">
@@ -365,8 +366,8 @@ function PaymentInlineForm({ v, set, error, saving, onSubmit, onCancel }) {
   );
 }
 
-function ProjectDetail({ proj, startAddPayment, moving, onSavePayment, onAskDeletePayment, onToggleMilestone, onAskMove, onPaymentLetter }) {
-  const [pf, setPf] = useState(startAddPayment ? blankPayment() : null); // payment form (new or edit)
+function ProjectDetail({ proj, viewOnly, startAddPayment, moving, onSavePayment, onAskDeletePayment, onToggleMilestone, onAskMove, onPaymentLetter }) {
+  const [pf, setPf] = useState(startAddPayment && !viewOnly ? blankPayment() : null); // payment form (new or edit)
   const [pfError, setPfError] = useState('');
   const [pfSaving, setPfSaving] = useState(false);
   const [pfOver, setPfOver] = useState(false);          // the over-the-project-value warning was shown
@@ -412,7 +413,7 @@ function ProjectDetail({ proj, startAddPayment, moving, onSavePayment, onAskDele
         { label: 'Due date', value: proj.dueDate ? fmtDate(proj.dueDate) : 'Not set', icon: CalendarDays, tone: isOverdue(proj) ? 'bad' : 'brand', sub: dueNote(proj) || (proj.startDate ? `Started ${fmtDate(proj.startDate)}` : 'No start date') },
       ]} />
 
-      {m.fullyPaid && (
+      {m.fullyPaid && !viewOnly && (
         <div className="proj-notice">
           <span>This project is fully paid. When the work is done you can move it to Past Projects.</span>
           <button className="mac-btn mac-btn-secondary" onClick={() => onAskMove(proj.id)} disabled={moving}><Archive size={14} /> {moving ? 'Moving…' : 'Move to Past Projects'}</button>
@@ -466,7 +467,7 @@ function ProjectDetail({ proj, startAddPayment, moving, onSavePayment, onAskDele
       <section className="pv-card">
         <div className="proj-section-head">
           <h3 className="section-title">Payments ({payments.length})</h3>
-          {!pf && <button className="mac-btn mac-btn-secondary" onClick={() => setPf(blankPayment())}><Plus size={14} /> Add payment</button>}
+          {!pf && !viewOnly && <button className="mac-btn mac-btn-secondary" onClick={() => setPf(blankPayment())}><Plus size={14} /> Add payment</button>}
         </div>
         {pf && pf.id == null && <PaymentInlineForm v={pf} set={setPfField} error={pfError} saving={pfSaving} onSubmit={submitPayment} onCancel={closePf} />}
         {payments.length === 0 && !pf && <p className="proj-note">No payments recorded yet.</p>}
@@ -481,11 +482,11 @@ function ProjectDetail({ proj, startAddPayment, moving, onSavePayment, onAskDele
                     <div className="cell-sub">{fmtDate(p.date)}{p.method ? ` · ${p.method}` : ''}</div>
                   </div>
                   <span className="amount-in">+{fmtMoney(p.amount)}</span>
-                  <RowMenu label="Payment actions" items={[
+                  {!viewOnly && <RowMenu label="Payment actions" items={[
                     { label: 'Edit', icon: Edit2, onClick: () => { setPf({ id, amount: String(p.amount ?? ''), date: p.date || '', method: p.method || 'Bank Transfer', account: p.account || 'Company Bank', remark: p.remark ?? p.note ?? '' }); setPfError(''); } },
                     p.id && onPaymentLetter && { label: 'Thank-you letter', icon: FileText, onClick: () => onPaymentLetter(proj, p.id) },
                     { label: 'Delete', icon: Trash2, danger: true, onClick: () => onAskDeletePayment(proj.id, id, p) },
-                  ]} />
+                  ]} />}
                 </div>
               )))}
           </div>
@@ -498,7 +499,7 @@ function ProjectDetail({ proj, startAddPayment, moving, onSavePayment, onAskDele
           <div className="proj-list">
             {milestones.map((ms, i) => (
               <label key={`${ms.label}-${i}`} className={`proj-ms ${ms.done ? 'done' : ''}`}>
-                <input type="checkbox" checked={!!ms.done} onChange={() => onToggleMilestone(proj.id, i)} />
+                <input type="checkbox" checked={!!ms.done} disabled={viewOnly} onChange={() => onToggleMilestone(proj.id, i)} />
                 <span>{ms.label}</span>
                 <span className="muted">{ms.percent}% · {fmtMoney(Math.round((ms.percent / 100) * m.value))}</span>
               </label>
@@ -515,6 +516,8 @@ function ProjectDetail({ proj, startAddPayment, moving, onSavePayment, onAskDele
 
 export default function Projects() {
   const { user, displayName } = useAuth();
+  // ABbytes (the associate) sees every project with its money but changes nothing: its share is worked out from these payments.
+  const viewOnly = useAssociateAccess().role === 'associate';
   const toast = useToast();
   const currentUser = displayName || user?.email || 'Unknown';
   // "Handled by" is a display name; the choices are the partners in the people directory
@@ -798,7 +801,7 @@ export default function Projects() {
   };
 
   // ── Render ──────────────────────────────────────────────────────
-  const rowMenu = p => [
+  const rowMenu = p => viewOnly ? [] : [
     { label: 'Add payment', icon: IndianRupee, onClick: () => setDetail({ id: p.id, addPayment: true }) },
     { label: 'Edit', icon: Edit2, onClick: () => openEdit(p) },
     { label: 'Milestone & payment schedule', icon: CalendarRange, onClick: () => openLetter('milestones', p) },
@@ -817,7 +820,7 @@ export default function Projects() {
   return (
     <div>
       <Header title="Projects" subtitle={subtitle}
-        actions={<div style={{ display: 'flex', gap: 8 }}>
+        actions={!viewOnly && <div style={{ display: 'flex', gap: 8 }}>
           <button className="icon-btn" onClick={() => setShowAudit(true)} aria-label="History" title="History"><History size={16} /></button>
           <button className="mac-btn mac-btn-primary" onClick={openAdd}><Plus size={15} /> New project</button>
         </div>}
@@ -828,7 +831,7 @@ export default function Projects() {
           : loadError ? <ErrorPanel title="Could not load projects" error={loadError} onRetry={load} />
           : projs.length === 0 ? (
             <EmptyPanel icon={FolderKanban} title="No projects yet" text="Create a project to track its team, due date and payments."
-              action={<button className="mac-btn mac-btn-primary" onClick={openAdd}><Plus size={15} /> New project</button>} />
+              action={!viewOnly && <button className="mac-btn mac-btn-primary" onClick={openAdd}><Plus size={15} /> New project</button>} />
           ) : (
             <>
               <Kpis cols={4} items={[
@@ -866,9 +869,9 @@ export default function Projects() {
 
       <Drawer isOpen={!!detailProj && !form} onClose={() => { if (!overlayOnTop) setDetail(null); }}
         title={detailProj?.projectName} subtitle={detailProj && ([detailProj.clientName, detailProj.companyName].filter(Boolean).join(' · ') || 'No client set')}
-        actions={detailProj && <RowMenu items={rowMenu(detailProj).slice(1)} label="Project actions" />}>
+        actions={detailProj && !viewOnly && <RowMenu items={rowMenu(detailProj).slice(1)} label="Project actions" />}>
         {detailProj && (
-          <ProjectDetail key={detailProj.id} proj={detailProj} startAddPayment={detail.addPayment} moving={movingId === detailProj.id}
+          <ProjectDetail key={detailProj.id} proj={detailProj} viewOnly={viewOnly} startAddPayment={detail.addPayment} moving={movingId === detailProj.id}
             onSavePayment={savePayment} onAskDeletePayment={askDeletePayment} onToggleMilestone={toggleMilestone} onAskMove={askMove}
             onPaymentLetter={(p, payId) => openLetter('payment', p, payId)} />
         )}
