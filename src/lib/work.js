@@ -121,12 +121,13 @@ export const workSprints = {
 // ── Time logs ─────────────────────────────────────────────────────
 export const workTime = {
   // partners get everyone's unless `mine`; an employee always gets their own.
-  // A log: { id, taskId, projectId, projectName, activityId, activityName, personKind, personId, personName, minutes, logDate, note, source }
+  // A log: { id, taskId, projectId, projectName, existingProjectId, existingProjectName, activityId, activityName, personKind, personId, personName, minutes, logDate, note, source }
   list: async ({ from, to, mine } = {}) => ((await http.get(`/time-logs${query({ from, to, mine: mine ? true : undefined })}`)) || []).map(toLog),
-  // The punch-out form: replaces that day's form lines. entries: [{ projectId | activityId, minutes, note }]
+  // The punch-out form: replaces that day's form lines.
+  // entries: [{ projectId | existingProjectId (a past project) | activityId (a fixed kind of work), minutes, note }]
   saveDay: async (logDate, entries) => ((await http.put('/time-logs/day', {
     logDate,
-    entries: entries.map(e => ({ projectId: e.projectId || null, activityId: e.activityId || null, minutes: Math.round(e.minutes), note: e.note || null })),
+    entries: entries.map(e => ({ projectId: e.projectId || null, existingProjectId: e.existingProjectId || null, activityId: e.activityId || null, minutes: Math.round(e.minutes), note: e.note || null })),
   })) || []).map(toLog),
   // the server records whose time this is
   create: async l => toLog(await http.post('/time-logs', {
@@ -135,12 +136,20 @@ export const workTime = {
   remove: async id => { await http.del(`/time-logs/${id}`); },
 };
 
-// ── Kinds of work besides projects ("Internal meeting") ──────────
-// Anyone adds one from the punch-out form; everyone can pick it. Adding a name that exists returns it.
+// ── Kinds of work besides projects ───────────────────────────────
+// A fixed list (Marketing, R&D, Meeting, Other development), in the order the form shows it.
 export const workKinds = {
   list: async () => (await http.get('/work-activities')) || [],
-  create: async name => http.post('/work-activities', { name }),
 };
+
+// Past projects by name, for the punch-out form: [{ id, projectName }]
+export const pastProjects = {
+  list: async () => (await http.get('/past-project-directory')) || [],
+};
+
+// What a time log was spent on, in words.
+export const workLabel = l => l.projectName || l.existingProjectName || l.activityName
+  || (l.projectId || l.existingProjectId ? 'Project (removed)' : l.taskId ? 'Task time' : 'Other work');
 
 // ── Activity ──────────────────────────────────────────────────────
 export const workActivity = {

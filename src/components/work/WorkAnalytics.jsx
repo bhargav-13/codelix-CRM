@@ -7,7 +7,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { IbcsBars, IbcsColumns, IbcsTitle } from '../charts/ibcs';
 import { ErrorPanel, SkeletonRows, EmptyPanel } from '../ui/kit';
-import { workTime } from '../../lib/work';
+import { workTime, workLabel } from '../../lib/work';
+
+export { workLabel };
 import { fmtMinutes, todayIST, addDays } from '../../lib/hr';
 import { Clock3 } from 'lucide-react';
 import '../charts/ibcs.css';
@@ -40,7 +42,6 @@ function buckets(from, to) {
   }
   return out;
 }
-export const workLabel = l => l.projectName || l.activityName || (l.projectId ? 'Project (removed)' : l.taskId ? 'Task time' : 'Other work');
 
 export default function WorkAnalytics({ own = false, projectId = null, compact = false, title, action, refreshKey }) {
   const [period, setPeriod] = useState('this_month');
@@ -63,7 +64,7 @@ export default function WorkAnalytics({ own = false, projectId = null, compact =
       rows.forEach(l => { const k = key(l); const cur = m.get(k) || { name: label(l), value: 0 }; cur.value += +l.minutes || 0; m.set(k, cur); });
       return [...m.values()].sort((a, b) => b.value - a.value);
     };
-    const byWork = sum(l => l.projectId ? `p${l.projectId}` : l.activityId ? `a${l.activityId}` : `o${l.taskId ? 't' : ''}`, workLabel);
+    const byWork = sum(l => l.projectId ? `p${l.projectId}` : l.existingProjectId ? `x${l.existingProjectId}` : l.activityId ? `a${l.activityId}` : `o${l.taskId ? 't' : ''}`, workLabel);
     const byPerson = sum(l => `${l.personKind}:${l.personId}`, l => l.personName || 'Someone');
     const cols = buckets(from, to).map(b => ({ label: b.label, value: rows.filter(l => l.logDate >= b.start && l.logDate <= b.end).reduce((s, l) => s + (+l.minutes || 0), 0) }));
     // person × work: the people and their top lines

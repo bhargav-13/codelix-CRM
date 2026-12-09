@@ -27,6 +27,14 @@
 .web-kpi-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 22px; }
 .web-kpi-was { font-size: var(--fs-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 1100px) { .web-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* the six visitor numbers: three across, and they are not buttons */
+@media (min-width: 1101px) { .web-kpis.is-six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.web-kpi.is-plain { cursor: default; }
+.web-kpi.is-plain:hover { border-color: var(--line); box-shadow: none; }
+.web-ga-error { display: flex; align-items: flex-start; gap: 12px; padding: 16px; color: var(--ink); }
+.web-ga-error svg { flex: none; margin-top: 2px; color: var(--warn); }
+.web-ga-error strong { font-size: var(--fs-sm); font-weight: 600; }
+.web-ga-error p { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--ink-2); overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .web-kpis { gap: 10px; }
   .web-kpi { padding: 12px; gap: 6px; }

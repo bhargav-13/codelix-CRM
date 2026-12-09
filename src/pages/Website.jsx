@@ -1,7 +1,8 @@
 // Website analytics: how codelixitsolutions.com does in Google Search, read from Search Console
 // by the server (partners only). The page reads top to bottom: the four headline numbers against
 // the period before, the trend, the top searches and pages (with "See all" for the full sortable
-// tables), what to improve, then countries and devices, sitemaps and a page check.
+// tables), the visitors from Google Analytics, what to improve, then countries and devices,
+// sitemaps and a page check.
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import Header from '../components/layout/Header';
 import { IbcsCard, IbcsBars } from '../components/charts/ibcs';
@@ -13,6 +14,7 @@ import { METRICS, num, dayYear, pathOf } from '../components/website/format';
 import { MetricCards, Trend } from '../components/website/Trend';
 import { TopList, FullTable } from '../components/website/Tables';
 import { IdeaCard, Movers, Where, Sitemaps, PageCheck } from '../components/website/Sections';
+import { Visitors } from '../components/website/Visitors';
 import './Website.css';
 
 const PERIODS = [[7, '7 days'], [28, '28 days'], [90, '3 months'], [180, '6 months'], [365, '12 months'], [480, '16 months']];
@@ -107,6 +109,8 @@ export default function Website() {
               <TopList title="Top pages" icon={FileText} rows={pages} link total={d.totals.clicks} noun="pages" onAll={() => setAll('pages')} />
             </div>
 
+            <Visitors ga={d.ga} when={when} />
+
             <section className="web-section" aria-labelledby="web-improve">
               <div className="web-section-head">
                 <h2 id="web-improve" className="web-section-title">What to improve</h2>
@@ -140,7 +144,7 @@ export default function Website() {
               {more === 'check' && <PageCheck />}
             </section>
 
-            <p className="web-note web-foot"><Globe size={13} aria-hidden="true" /> From Google Search Console. Google's numbers run about two days behind, so the period ends on {dayYear(d.to)}. Refreshed {new Date(d.fetchedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}; kept for 15 minutes.</p>
+            <p className="web-note web-foot"><Globe size={13} aria-hidden="true" /> From Google Search Console{d.ga?.configured && !d.ga.error ? ' and Google Analytics' : ''}. Google's numbers run about two days behind, so the period ends on {dayYear(d.to)}. Refreshed {new Date(d.fetchedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}; kept for 15 minutes.</p>
 
             <Drawer page isOpen={!!all} onClose={() => setAll(null)} back="Website"
               title={all === 'pages' ? `All pages (${num(pages.length)})` : `All searches (${num(queries.length)})`}

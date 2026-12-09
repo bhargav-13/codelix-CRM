@@ -43,7 +43,7 @@ function useWidth(ref, fallback = 800) {
   return w;
 }
 
-export function Trend({ rows, before, metric }) {
+export function Trend({ rows, before, metric, defs = METRICS }) {
   const box = useRef(null);
   const W = useWidth(box);
   const gid = useId().replace(/:/g, '');
@@ -52,7 +52,7 @@ export function Trend({ rows, before, metric }) {
 
   const narrow = W < 520;
   const H = narrow ? 220 : 300, L = narrow ? 36 : 48, R = narrow ? 8 : 16, T = 16, B = 30;
-  const m = METRICS[metric];
+  const m = defs[metric];
   const vals = rows.map(r => +r[metric] || 0), prev = before.slice(0, rows.length).map(r => +r[metric] || 0);
   const flip = metric === 'position';                         // position 1 is the top
   const nonZero = [...vals, ...prev].filter(Boolean);

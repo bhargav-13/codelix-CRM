@@ -11,15 +11,29 @@ export const METRICS = {
   position: { label: 'Average position', short: 'Position', fmt: n => (+n || 0).toFixed(1), axis: n => `${Math.round(n)}`, better: 'down' },
 };
 
+// Minutes and seconds of an average visit: "1m 25s".
+export const duration = s => { const t = Math.round(+s || 0); return t >= 60 ? `${Math.floor(t / 60)}m ${t % 60}s` : `${t}s`; };
+
+// The visitor numbers from Google Analytics. `chart` marks the ones that also come day by day.
+export const VISITS = {
+  users: { label: 'Visitors', short: 'Visitors', fmt: n => num(n), axis: n => num(n), better: 'up', chart: true },
+  newUsers: { label: 'New visitors', short: 'New', fmt: n => num(n), axis: n => num(n), better: 'up' },
+  sessions: { label: 'Visits', short: 'Visits', fmt: n => num(n), axis: n => num(n), better: 'up', chart: true },
+  views: { label: 'Page views', short: 'Page views', fmt: n => num(n), axis: n => (n >= 1000 ? `${+(n / 1000).toFixed(1)}k` : num(n)), better: 'up', chart: true },
+  engagement: { label: 'Engaged visits', short: 'Engaged', fmt: n => `${(+n || 0).toFixed(1)}%`, axis: n => `${Math.round(n)}%`, better: 'up' },
+  avgSeconds: { label: 'Average visit', short: 'Avg visit', fmt: duration, axis: duration, better: 'up' },
+};
+
 // The change against the period before, as a short chip: "+1.4%", "−12.1" (places, for position).
-// tone: good | bad | flat | new | none. For position, lower is better.
-export function change(now, before, metric) {
+// tone: good | bad | flat | new | none. For position, lower is better. `defs` is the set of
+// numbers the metric belongs to (the search numbers unless told otherwise).
+export function change(now, before, metric, defs = METRICS) {
   const a = +now || 0, b = +before || 0;
-  const was = METRICS[metric].fmt(b);
+  const was = defs[metric].fmt(b);
   if (!b) return a ? { chip: 'New', tone: 'new', was: null, text: 'New this period' } : { chip: '—', tone: 'none', was: null, text: 'No data before' };
   const pct = ((a - b) / b) * 100;
   const flat = Math.abs(pct) < 0.5;
-  const good = METRICS[metric].better === 'up' ? pct > 0 : pct < 0;
+  const good = defs[metric].better === 'up' ? pct > 0 : pct < 0;
   const sign = v => (v > 0 ? '+' : v < 0 ? '−' : '');
   const chip = metric === 'position'
     ? `${sign(a - b)}${Math.abs(a - b).toFixed(1)}`

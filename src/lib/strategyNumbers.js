@@ -93,7 +93,7 @@ export function computeNumbers(raw, quarter) {
 
   if (raw.logs) {
     const person = {}, project = {};
-    raw.logs.forEach(l => { add(person, l.personName, l.minutes / 60); add(project, l.projectName || l.activityName || 'Other', l.minutes / 60); });
+    raw.logs.forEach(l => { add(person, l.personName, l.minutes / 60); add(project, l.projectName || l.existingProjectName || l.activityName || 'Other', l.minutes / 60); });
     out.hours = { total: raw.logs.reduce((s, l) => s + l.minutes / 60, 0), byPerson: top(person, 6), byProject: top(project, 5) };
   }
   return out;
