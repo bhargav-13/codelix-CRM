@@ -29,7 +29,6 @@ import {
   PRESETS, presetRange, rangeProblem, analyse, hoursTable, tableCsv, fmtHours, fmtTimeOfDay, dayLabel, spanLabel, daysInRange,
 } from '../lib/partnerHours';
 import { DeviceGate, DeviceLine, usePunchDevice } from '../components/hr/usePunchDevice';
-import PunchLaptops from '../components/hr/PunchLaptops';
 import WorkLogDialog from '../components/work/WorkLogDialog';
 import WorkAnalytics from '../components/work/WorkAnalytics';
 import './HR.css';
@@ -460,8 +459,6 @@ export default function PartnerHours() {
           : !data ? <SkeletonRows rows={2} />
           : isSuperAdmin ? <PartnersNowCard data={data} now={clock.now} />
           : <PunchCard data={data} now={clock.now} busy={punching} onPunch={startPunch} dev={dev} onSetUp={setUpLaptop} />}
-
-        {isSuperAdmin && <PunchLaptops />}
 
         <section className="mac-card ph-controls" aria-label="Range">
           <Chips label="Range" value={preset} onChange={pickPreset} options={PRESETS.map(([value, label]) => ({ value, label }))} />

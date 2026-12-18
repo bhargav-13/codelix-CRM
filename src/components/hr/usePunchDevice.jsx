@@ -74,7 +74,7 @@ export function deviceNote(dev) {
       icon: RiComputerLine,
       text: dev.support === 'no'
         ? 'This browser cannot use Windows Hello or Touch ID. Open Codelix OMS in Chrome, Edge or Safari on your own laptop.'
-        : 'Punching works only from your own laptop. Set it up once on that laptop: you confirm with Windows Hello or Touch ID, and from then on every punch does the same. Only the super admin can change it later.',
+        : 'Punching works only from your own laptop. Set it up once on that laptop: you confirm with Windows Hello or Touch ID, and from then on every punch does the same. Only a partner who manages access can change it later, in Users & Access.',
     };
   }
   if (dev.state === 'ready' && dev.device) {

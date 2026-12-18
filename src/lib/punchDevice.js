@@ -2,7 +2,7 @@
 // operating system — Windows Hello on Windows, Touch ID (or the login password) on a Mac — and
 // every punch is signed by it after the partner confirms with their fingerprint, face or PIN.
 // The server checks the signature (PartnerDeviceService); clearing the browser does not remove the
-// passkey, and only the super admin can reset the laptop.
+// passkey, and only a partner who manages access can reset the laptop.
 import { partnerDeviceAPI } from './hr';
 
 const b64 = buf => {
@@ -53,7 +53,7 @@ function explain(e, when) {
       ? 'The punch was cancelled, or this is not the laptop you set up. Confirm with Windows Hello or Touch ID on your own laptop.'
       : 'Setting up was cancelled or timed out. Try again and confirm with Windows Hello or Touch ID.';
   }
-  if (name === 'InvalidStateError') return 'This laptop already has a passkey for Codelix OMS. Ask the super admin to reset your punch laptop, then try again.';
+  if (name === 'InvalidStateError') return 'This laptop already has a passkey for Codelix OMS. Ask a partner who manages access to reset your punch laptop (Users & Access), then try again.';
   if (name === 'SecurityError') return 'Punching needs the secure (https) Codelix OMS website.';
   if (name === 'NotSupportedError') return 'This browser cannot use Windows Hello or Touch ID. Use Chrome, Edge or Safari on your laptop.';
   if (name === 'AbortError') return 'It was stopped. Try again.';

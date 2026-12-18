@@ -8,6 +8,7 @@ import { employeesDB, auditDB } from '../lib/db';
 import { MODULES, TEMPLATES, normalizePerms, togglePerm, samePerms, matchTemplate, permSummary, accessDB, attendanceManagersOf, nameList } from '../lib/access';
 import { useAuth } from '../contexts/AuthContext';
 import SuperAdminLogin from '../components/hr/SuperAdminLogin';
+import PunchLaptops from '../components/hr/PunchLaptops';
 import { associateAPI } from '../lib/associate';
 import './Access.css';
 import { Trash2, KeyRound, Copy, CheckCheck, ShieldOff, History, Power, RefreshCw, AlertTriangle, CalendarCheck, SearchX, Users } from 'lucide-react';
@@ -387,6 +388,8 @@ export default function Access() {
           ))}
 
           <SuperAdminLogin />
+
+          <PunchLaptops />
 
           <Toolbar search={search} onSearch={setSearch} placeholder="Search people"
             right={filtering ? <><span>{list.length} of {people.length}</span><button className="mac-btn mac-btn-ghost" onClick={() => { setSearch(''); setFilter('all'); }}>Clear</button></> : null}>

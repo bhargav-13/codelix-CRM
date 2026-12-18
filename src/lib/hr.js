@@ -103,14 +103,14 @@ export const correctionsAPI = {
 };
 
 // ─── The one laptop a partner punches from ─────────────────────
-// Set up once by the partner (a passkey: Windows Hello, Touch ID), reset only by the super admin.
+// Set up once by the partner (a passkey: Windows Hello, Touch ID), reset only by a partner who manages access.
 // The browser side is in punchDevice.js. PartnerDevice = { userId, name, registered, label, synced, createdAt, lastUsedAt }
 export const partnerDeviceAPI = {
   mine: () => http.get('/partner-attendance/device'),
   challenge: purpose => http.post('/partner-attendance/device/challenge', { purpose }),   // REGISTER | PUNCH
   register: body => http.post('/partner-attendance/device', body),
-  list: () => list(http.get('/partner-attendance/devices')),                              // super admin
-  reset: userId => http.del(`/partner-attendance/devices/${enc(userId)}`),               // super admin
+  list: () => list(http.get('/partner-attendance/devices')),                              // partners who manage access
+  reset: userId => http.del(`/partner-attendance/devices/${enc(userId)}`),               // partners who manage access
 };
 
 // ─── Punches made from home ──────────────────────────────────────

@@ -1,4 +1,4 @@
-// The super admin: which laptop each partner punches from, and Reset — the only way a partner can
+// Users & access (partners who manage access): which laptop each partner punches from, and Reset — the only way a partner can
 // move to a new laptop. Resetting removes the passkey's record here (the partner is told) and the
 // partner sets up their new laptop from Partner Hours.
 import { useCallback, useEffect, useState } from 'react';
@@ -7,6 +7,8 @@ import Badge from '../ui/Badge';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { ErrorPanel, SkeletonRows, useToast } from '../ui/kit';
 import { fmtDateTime, partnerDeviceAPI } from '../../lib/hr';
+import '../charts/ibcs.css';
+import '../../pages/HR.css';
 
 export default function PunchLaptops() {
   const toast = useToast();
