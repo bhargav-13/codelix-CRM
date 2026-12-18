@@ -8,7 +8,7 @@ import { employeesDB, auditDB } from '../lib/db';
 import { MODULES, TEMPLATES, normalizePerms, togglePerm, samePerms, matchTemplate, permSummary, accessDB, attendanceManagersOf, nameList } from '../lib/access';
 import { useAuth } from '../contexts/AuthContext';
 import SuperAdminLogin from '../components/hr/SuperAdminLogin';
-import PunchLaptops from '../components/hr/PunchLaptops';
+import PunchLaptop from '../components/hr/PunchLaptops';
 import { associateAPI } from '../lib/associate';
 import './Access.css';
 import { Trash2, KeyRound, Copy, CheckCheck, ShieldOff, History, Power, RefreshCw, AlertTriangle, CalendarCheck, SearchX, Users } from 'lucide-react';
@@ -389,8 +389,6 @@ export default function Access() {
 
           <SuperAdminLogin />
 
-          <PunchLaptops />
-
           <Toolbar search={search} onSearch={setSearch} placeholder="Search people"
             right={filtering ? <><span>{list.length} of {people.length}</span><button className="mac-btn mac-btn-ghost" onClick={() => { setSearch(''); setFilter('all'); }}>Clear</button></> : null}>
             <Chips label="Login state" value={filter} onChange={setFilter} options={[
@@ -475,6 +473,7 @@ export default function Access() {
             <p className="acc-note" id="acc-att-note">Sees the team's attendance, decides employees' correction requests and can correct an employee's punch by hand. The other partners do not. {
               inCharge.length ? `In charge now: ${nameList(inCharge.map(m => m.name))}.` : 'Nobody is in charge now.'}</p>
           </section>
+          <PunchLaptop key={sel.login.userId} userId={sel.login.userId} name={sel.name} isMe={isMe(sel.login)} />
         </>}
 
         {emp && <>
@@ -528,6 +527,7 @@ export default function Access() {
                 ab?.member ? (abUserId === selLogin.userId ? '' : `${abName} now: ${ab.member.name}.`) : `Nobody is ${abName} yet.`}</p>
             </section>
           )}
+          {selLogin && abUserId === selLogin.userId && <PunchLaptop key={selLogin.userId} userId={selLogin.userId} name={emp.name} />}
 
           {!(selLogin && abUserId === selLogin.userId) && <section className="acc-section">
             <div className="acc-section-head">
