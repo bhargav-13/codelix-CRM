@@ -8,9 +8,11 @@ import { RiLoginBoxLine, RiLogoutBoxRLine, RiTimeLine } from '@remixicon/react';
 import { useToast } from '../ui/kit';
 import { partnerAttendanceAPI, partnerMyStatus, partnerOtherStatus, partnerDayByHand, partnerDayHandText, partnerSessionMinutes, fmtTime, todayIST } from '../../lib/hr';
 import WorkLogDialog from '../work/WorkLogDialog';
+import { dayLabel } from '../../lib/partnerHours';
 import { useAuth } from '../../contexts/AuthContext';
 import { DeviceGate, DeviceLine, usePunchDevice } from '../hr/usePunchDevice';
 import { ByHandBadge, ByHandMark } from '../hr/ByHand';
+import { Notice } from '../hr/parts';
 import '../../pages/HR.css';
 
 export function PartnerPunchView({ data, now, busy, onPunch, dev, onSetUp }) {
@@ -48,6 +50,9 @@ export function PartnerPunchView({ data, now, busy, onPunch, dev, onSetUp }) {
             </ul>
           )}
       </div>
+      {data.missingOuts?.length > 0 && (
+        <div className="pp-missing"><Notice>You did not punch out on {data.missingOuts.map(s => dayLabel(s.date)).join(', ')}. Those hours do not count yet. <Link className="link" to="/partner-hours">Ask for the punch out</Link></Notice></div>
+      )}
       <div className="pp-foot">
         <span className="faint">Punch in and out as often as you come and go. When you punch out you are asked what you worked on. Not used for payroll.</span>
         <Link className="link pp-week-link" to="/partner-hours">Partner Hours →</Link>

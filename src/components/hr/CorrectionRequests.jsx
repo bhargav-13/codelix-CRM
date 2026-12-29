@@ -3,8 +3,8 @@
 //   • Missed or wrong punch — an employee asks to correct one of their days
 //   • Punch from home       — on a work-from-home day an employee's punch from outside the office
 //                             waits here; approving it counts it from the moment it was made
-//   • Partner session       — a partner asks to add a session they forgot to punch, or fix one;
-//                             never decided by the partner who asked
+//   • Partner punch out     — a partner forgot to punch out of a session; never decided by the
+//                             partner who asked. A missed punch in is not added.
 // "Approve all" approves every waiting request that can be approved, one after another.
 import { useState, useEffect, useCallback } from 'react';
 import Badge from '../ui/Badge';
@@ -16,7 +16,7 @@ import { correctionsAPI, punchRequestsAPI, partnerFixAPI, leaveMeta, fmtTime, fm
 import { ArrowRight, Check, CheckCheck, CheckCircle2, Clock, Home, Hourglass, Pencil, UserRound, X, XCircle } from 'lucide-react';
 
 const FILTERS = [['PENDING', 'Waiting'], ['APPROVED', 'Approved'], ['REJECTED', 'Rejected'], ['ALL', 'All']];
-const KINDS = [['all', 'All kinds'], ['fix', 'Missed or wrong punch'], ['home', 'Punch from home'], ['partner', 'Partner session']];
+const KINDS = [['all', 'All kinds'], ['fix', 'Missed or wrong punch'], ['home', 'Punch from home'], ['partner', 'Partner punch out']];
 const daysAgo = (date, today) => Math.round((new Date(`${today}T00:00:00`) - new Date(`${date}T00:00:00`)) / 86400000);
 const ago = n => (n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`);
 
@@ -50,12 +50,14 @@ const fromPartner = r => ({
   key: `partner-${r.id}`, kind: 'partner', id: r.id, userId: r.userId, name: r.name, date: r.date, status: r.status, reason: r.reason,
   isNew: !r.sessionId,
   recordedIn: r.recordedIn ? fmtTime(r.recordedIn) : '', recordedOut: r.recordedOut ? fmtTime(r.recordedOut) : '',
-  askedIn: r.punchIn || '', askedOut: r.punchOut || (r.punchIn ? 'Still in' : ''),
+  askedIn: r.punchIn ? fmtTime(r.punchIn) : '', askedOut: r.punchOut ? fmtTime(r.punchOut) : (r.punchIn ? 'Still in' : ''),
   decidedBy: r.decidedBy, decisionNote: r.decisionNote, createdAt: r.createdAt, api: partnerFixAPI,
 });
-const KIND_LABEL = { fix: 'Missed or wrong punch', home: 'Punch from home', partner: 'Partner session' };
+const KIND_LABEL = { fix: 'Missed or wrong punch', home: 'Punch from home', partner: 'Forgot to punch out' };
 const KIND_ICON = { fix: Pencil, home: Home, partner: UserRound };
-const done = r => (r.kind === 'home' ? `${r.name}'s punch now counts.` : r.kind === 'partner' ? `${r.name}'s session is ${r.isNew ? 'added' : 'fixed'}.` : `${r.name}'s day is corrected.`);
+const done = r => (r.kind === 'home' ? `${r.name}'s punch now counts.` : r.kind === 'partner' ? `${r.name}'s punch out is set.` : `${r.name}'s day is corrected.`);
+// Asked before missed punch ins stopped being added: it can only be rejected.
+const refused = r => r.kind === 'partner' && r.isNew;
 const pendingOf = list => list.filter(r => r.status === 'PENDING');
 
 /** All three lists, one shape; a list the server does not offer yet is simply left out. */
@@ -110,7 +112,7 @@ export default function CorrectionRequests({ onCount }) {
 
   // Oldest first, one at a time: a punch from home before a correction of the same day.
   async function approveAll() {
-    const list = pendingOf(shownOf(items)).filter(r => !own(r))
+    const list = pendingOf(shownOf(items)).filter(r => !own(r) && !refused(r))
       .sort((a, b) => String(a.createdAt || a.date).localeCompare(String(b.createdAt || b.date)));
     let ok = 0;
     const failed = [];
@@ -132,7 +134,7 @@ export default function CorrectionRequests({ onCount }) {
   const count = s => ofKind.filter(r => r.status === s).length;
   const shown = ofKind.filter(r => filter === 'ALL' || r.status === filter);
   const oldest = pendingOf(ofKind).map(r => r.createdAt || r.date).sort()[0];
-  const approvable = pendingOf(ofKind).filter(r => !own(r));
+  const approvable = pendingOf(ofKind).filter(r => !own(r) && !refused(r));
   const kindCount = k => pendingOf(items).filter(r => k === 'all' || r.kind === k).length;
   return (
     <>
@@ -155,7 +157,7 @@ export default function CorrectionRequests({ onCount }) {
         <Chips label="Kind" value={kind} onChange={setKind} options={KINDS.map(([value, label]) => ({ value, label, count: kindCount(value) || undefined }))} />
       </div>
       <p className="hr-note" style={{ marginTop: 0 }}>
-        Employees ask when a punch is missing or wrong; on a work-from-home day their punches from outside the office wait here; partners ask to add or fix their own sessions.
+        Employees ask when a punch is missing or wrong; on a work-from-home day their punches from outside the office wait here; partners ask for a punch out they forgot.
         Approving writes it in — the original punches stay underneath.
       </p>
 
@@ -176,7 +178,7 @@ export default function CorrectionRequests({ onCount }) {
                     <p>{fmtDayLong(r.date)} · {ago(daysAgo(r.date, today))}</p>
                   </div>
                   <span className="req-badges">
-                    <Badge color={r.kind === 'home' ? 'purple' : r.kind === 'partner' ? 'blue' : 'gray'} icon={KindIcon}>{r.kind === 'partner' && r.isNew ? 'Forgot to punch' : KIND_LABEL[r.kind]}</Badge>
+                    <Badge color={r.kind === 'home' ? 'purple' : r.kind === 'partner' ? 'blue' : 'gray'} icon={KindIcon}>{r.kind === 'partner' && r.isNew ? 'Missed punch in' : KIND_LABEL[r.kind]}</Badge>
                     <Badge color={m.color}>{m.label}</Badge>
                   </span>
                 </header>
@@ -207,7 +209,7 @@ export default function CorrectionRequests({ onCount }) {
                 {r.status === 'PENDING' && !own(r) && !open && (
                   <footer className="req-actions">
                     <button type="button" className="mac-btn mac-btn-secondary" onClick={() => { setDecide({ key: r.key, kind: 'reject', note: '' }); setNoteError(''); }}><X size={15} /> Reject</button>
-                    <button type="button" className="mac-btn mac-btn-primary" onClick={() => { setDecide({ key: r.key, kind: 'approve', note: '' }); setNoteError(''); }}><Check size={15} /> Approve</button>
+{!refused(r) && <button type="button" className="mac-btn mac-btn-primary" onClick={() => { setDecide({ key: r.key, kind: 'approve', note: '' }); setNoteError(''); }}><Check size={15} /> Approve</button>}
                   </footer>
                 )}
                 {open && (
@@ -219,7 +221,7 @@ export default function CorrectionRequests({ onCount }) {
                     <footer className="req-actions">
                       <button type="button" className="mac-btn mac-btn-secondary" onClick={() => setDecide(null)} disabled={busy}>Back</button>
                       <button type="button" className={`mac-btn ${decide.kind === 'reject' ? 'mac-btn-danger' : 'mac-btn-primary'}`} onClick={() => submit(r)} disabled={busy}>
-                        {busy ? 'Saving…' : decide.kind === 'approve' ? (r.kind === 'home' ? 'Approve the punch' : r.kind === 'partner' ? 'Approve and update the session' : 'Approve and correct the day') : 'Reject the request'}
+                        {busy ? 'Saving…' : decide.kind === 'approve' ? (r.kind === 'home' ? 'Approve the punch' : r.kind === 'partner' ? 'Approve and set the punch out' : 'Approve and correct the day') : 'Reject the request'}
                       </button>
                     </footer>
                   </div>

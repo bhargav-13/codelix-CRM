@@ -1,14 +1,16 @@
 // Partner Hours. A partner comes and goes at any time on any day and may punch in and out several
-// times a day; every in → out is a session and its hours count. This page is the punch card, the
-// hours by day / week / month for any start and end date, and the sessions themselves.
-// A partner punches for themselves and reads the rest. Only the super admin (a separate login,
-// not a partner) can add, change or remove a session by hand, and every such session — and every
-// figure that includes one — carries the "By hand" mark with who did it.
+// times a day; every in → out is a session and its hours count.
+//   This month        each partner against their target with a health score, the time they were in
+//                     together, one day drawn as a timeline, and the meetings
+//   Hours & sessions  the hours by day / week / month for any dates, and the sessions themselves
+// A missed punch in is never added. The super admin (a separate login, not a partner) sets a
+// forgotten punch out, adds meetings and sets the targets; a partner asks for a punch out they
+// forgot. Every session set by hand carries the "By hand" mark with who did it.
 // Only a record of who was in when — it never reaches payroll.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   RiAddLine, RiCalendarCheckLine, RiDeleteBinLine, RiDownload2Line, RiFileList3Line, RiHistoryLine, RiHourglassLine, RiInformationLine,
-  RiLoginBoxLine, RiLoginCircleLine, RiLogoutBoxRLine, RiLogoutCircleRLine, RiPencilLine, RiTeamLine, RiTimeLine, RiTrophyLine,
+  RiLoginBoxLine, RiLoginCircleLine, RiLogoutBoxRLine, RiLogoutCircleRLine, RiPencilLine, RiTargetLine, RiTeamLine, RiTimeLine, RiTrophyLine,
 } from '@remixicon/react';
 import Header from '../components/layout/Header';
 import Badge from '../components/ui/Badge';
@@ -17,16 +19,18 @@ import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Kpis from '../components/crm/Kpis';
 import { IbcsCard } from '../components/charts/ibcs';
 import StackedHours from '../components/charts/StackedHours';
-import { Chips, EmptyPanel, ErrorPanel, Field, FormGrid, SkeletonRows, useToast } from '../components/ui/kit';
-import { Notice, TabBar } from '../components/hr/parts';
+import { Chips, EmptyPanel, ErrorPanel, Field, SkeletonRows, useToast } from '../components/ui/kit';
+import { MonthNav, Notice, TabBar } from '../components/hr/parts';
 import { ByHandBadge, ByHandLegend, ByHandMark } from '../components/hr/ByHand';
+import { PartnerScoreboard, TogetherHours, DayTimeline } from '../components/hr/PartnerMonth';
+import { PunchOutForm, MeetingForm, TargetsForm } from '../components/hr/PartnerForms';
 import { useAuth } from '../contexts/AuthContext';
 import {
   partnerAttendanceAPI, partnerFixAPI, partnerMyStatus, partnerOtherStatus, partnerSessionMinutes, fmtTime, toHM, todayIST,
   sessionByHand, partnerDayByHand, partnerDayHandText,
 } from '../lib/hr';
 import {
-  PRESETS, presetRange, rangeProblem, analyse, hoursTable, tableCsv, fmtHours, fmtTimeOfDay, dayLabel, spanLabel, daysInRange,
+  PRESETS, presetRange, rangeProblem, analyse, hoursTable, tableCsv, fmtHours, fmtTimeOfDay, dayLabel, spanLabel, daysInRange, monthEnd,
 } from '../lib/partnerHours';
 import { DeviceGate, DeviceLine, usePunchDevice } from '../components/hr/usePunchDevice';
 import WorkLogDialog from '../components/work/WorkLogDialog';
@@ -113,7 +117,7 @@ function PartnersNowCard({ data, now }) {
         <div className="ph-punch-text">
           <span className="pp-label">Partners now</span>
           <strong className="ph-punch-status" aria-live="polite">{partners.length === 0 ? 'No partners yet' : `${inNow} of ${partners.length} in`}</strong>
-          <span className="faint ph-punch-sub">Partners punch for themselves. You add or change a session by hand below.</span>
+          <span className="faint ph-punch-sub">Partners punch for themselves. You set forgotten punch outs, meetings and targets below.</span>
         </div>
       </div>
       {partners.length > 0 && <div className="ph-others"><PartnersNow partners={partners} now={now} /></div>}
@@ -121,132 +125,64 @@ function PartnersNowCard({ data, now }) {
   );
 }
 
-// ── 6. Add / change a session by hand ─────────────────────────────
-function SessionForm({ form, partners, today, onClose, onSaved }) {
-  const toast = useToast();
-  const editing = !!form.id;
-  const [v, setV] = useState(form);
-  const [errors, setErrors] = useState({});
-  const [failure, setFailure] = useState('');
-  const [saving, setSaving] = useState(false);
-  const set = (k, val) => { setV(x => ({ ...x, [k]: val })); setErrors(e => (e[k] ? { ...e, [k]: undefined } : e)); setFailure(''); };
-
-  async function save() {
-    if (saving) return;
-    const er = {};
-    if (!v.userId) er.userId = 'Choose the partner';
-    if (!v.date) er.date = 'Pick the day';
-    else if (v.date > today) er.date = 'This day has not happened yet';
-    if (!v.punchIn) er.punchIn = 'Enter the time they came in';
-    if (!v.punchOut && !(editing && form.open)) er.punchOut = 'Enter the time they left';
-    else if (v.punchIn && v.punchOut && v.punchOut <= v.punchIn) er.punchOut = 'Must be after the in time';
-    setErrors(er);
-    if (Object.keys(er).length) return;
-    setSaving(true); setFailure('');
-    try {
-      const body = { date: v.date, punchIn: v.punchIn, punchOut: v.punchOut, note: v.note.trim() };
-      if (editing) await partnerAttendanceAPI.updateSession(form.id, body);
-      else await partnerAttendanceAPI.addSession({ ...body, userId: v.userId });
-      toast.success(editing ? 'Session changed' : 'Session added');
-      onSaved();
-    } catch (e) { setFailure(e?.message || 'Could not save the session. Please try again.'); }
-    setSaving(false);
-  }
-
+// ── This month ───────────────────────────────────────────────────
+function MonthView({ month, thisMonth, today, onMonth, data, days, error, onRetry, colors, now, canEdit, onTargets, onMeeting, onRemoveMeeting }) {
+  const last = month === thisMonth ? today : monthEnd(`${month}-01`);
+  const [picked, setPicked] = useState('');
+  const date = picked.slice(0, 7) === month && picked <= last ? picked : last;
   return (
-    <Modal isOpen onClose={() => !saving && onClose()} title={editing ? 'Change session' : 'Add session'}
-      description={editing ? `${form.name} · ${dayLabel(form.date)}` : 'For a visit that was not punched. Times are office time.'}
-      footer={<>
-        <button type="button" className="mac-btn mac-btn-secondary" onClick={onClose} disabled={saving}>Cancel</button>
-        <button type="submit" form="ph-session-form" className="mac-btn mac-btn-primary" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Add session'}</button>
-      </>}>
-      <form id="ph-session-form" onSubmit={e => { e.preventDefault(); save(); }} noValidate>
-        {failure && <div style={{ marginBottom: 12 }}><Notice tone="bad">{failure}</Notice></div>}
-        <FormGrid>
-          <Field label="Partner" required error={errors.userId} hint={editing ? 'To move a session to another partner, delete it and add a new one.' : undefined}>
-            {id => (
-              <select id={id} className="mac-select" value={v.userId} disabled={editing} onChange={e => set('userId', e.target.value)}>
-                {!v.userId && <option value="">Choose…</option>}
-                {partners.map(p => <option key={p.userId} value={p.userId}>{p.name}</option>)}
-              </select>
+    <>
+      <div className="hr-head-row">
+        <MonthNav month={month} max={thisMonth} onChange={onMonth} />
+        {canEdit && <div className="hr-actions">
+          {month === thisMonth && <button type="button" className="mac-btn mac-btn-secondary" onClick={onTargets} disabled={!data}><RiTargetLine size={16} aria-hidden="true" />Set targets</button>}
+          <button type="button" className="mac-btn mac-btn-primary" onClick={onMeeting} disabled={!data}><RiAddLine size={16} aria-hidden="true" />Add meeting</button>
+        </div>}
+      </div>
+      {error ? <ErrorPanel title="Could not load the month" error={error} onRetry={onRetry} /> : !data || !days ? <SkeletonRows rows={6} /> : (
+        <>
+          <section className="mac-card hr-card" aria-label="Hours and health">
+            <div className="hr-head-row">
+              <h2 className="section-title">Hours and health</h2>
+              {data.daysLeft > 0 && <span className="hr-note pm-legend">Even pace by now</span>}
+            </div>
+            <PartnerScoreboard data={data} />
+          </section>
+          <section className="mac-card hr-card" aria-label="Together">
+            <div>
+              <h2 className="section-title">Together</h2>
+              <p className="hr-note">Time when everyone in the group was punched in, or in a meeting, at the same moment.</p>
+            </div>
+            <TogetherHours data={data} />
+          </section>
+          <section className="mac-card hr-card" aria-label="Day by day">
+            <h2 className="section-title">Day by day</h2>
+            <DayTimeline data={data} days={days} date={date} min={`${month}-01`} max={last} onDate={setPicked} colors={colors} now={now} />
+          </section>
+          <section className="mac-card hr-card" aria-label="Meetings">
+            <h2 className="section-title">Meetings</h2>
+            {data.meetings.length === 0 ? <p className="hr-note">{canEdit ? 'No meetings this month. Add one for time spent away from the punch.' : 'No meetings this month. The super admin adds them.'}</p> : (
+              <ul className="home-list">
+                {[...data.meetings].reverse().map(m => (
+                  <li key={m.id} className="att-req">
+                    <div className="att-req-main">
+                      <strong>{m.title}</strong>
+                      <span className="faint">{dayLabel(m.date)}, {fmtTime(m.startsAt)} – {fmtTime(m.endsAt)} ({fmtHours(m.minutes)}) · {m.names.join(', ')}</span>
+                    </div>
+                    {canEdit && <button type="button" className="mac-btn mac-btn-ghost ph-mini is-danger" onClick={() => onRemoveMeeting(m)} aria-label={`Delete ${m.title}, ${dayLabel(m.date)}`}><RiDeleteBinLine size={14} aria-hidden="true" />Delete</button>}
+                  </li>
+                ))}
+              </ul>
             )}
-          </Field>
-          <Field label="Date" required error={errors.date}>
-            {id => <input id={id} className="mac-input" type="date" max={today} value={v.date} onChange={e => set('date', e.target.value)} />}
-          </Field>
-          <Field label="In" required error={errors.punchIn}>
-            {id => <input id={id} className="mac-input" type="time" value={v.punchIn} onChange={e => set('punchIn', e.target.value)} />}
-          </Field>
-          <Field label="Out" required={!(editing && form.open)} error={errors.punchOut} hint={editing && form.open ? 'Still in. Leave empty to keep the session open.' : undefined}>
-            {id => <input id={id} className="mac-input" type="time" value={v.punchOut} onChange={e => set('punchOut', e.target.value)} />}
-          </Field>
-          <Field label="Note" span={2} hint="Optional. The session is marked “By hand” with your name wherever it is shown.">
-            {id => <input id={id} className="mac-input" type="text" maxLength={300} value={v.note} onChange={e => set('note', e.target.value)} placeholder="e.g. Forgot to punch out" />}
-          </Field>
-        </FormGrid>
-      </form>
-    </Modal>
+          </section>
+        </>
+      )}
+    </>
   );
 }
 
-// ── 7. A partner asks to add a session they forgot, or fix one of theirs ──
-// Goes to the partner in charge of attendance (never the one asking) or the super admin.
-function FixRequestForm({ form, today, onClose, onSent }) {
-  const toast = useToast();
-  const [v, setV] = useState(form);
-  const [errors, setErrors] = useState({});
-  const [saving, setSaving] = useState(false);
-  const set = (k, val) => { setV(x => ({ ...x, [k]: val })); setErrors(e => (e[k] ? { ...e, [k]: undefined } : e)); };
-  async function send() {
-    if (saving) return;
-    const er = {};
-    if (!v.date) er.date = 'Pick the day';
-    else if (v.date > today) er.date = 'This day has not happened yet';
-    if (!v.punchIn) er.punchIn = 'Enter the time you came in';
-    if (!v.punchOut && v.date !== today) er.punchOut = 'Enter the time you left';
-    else if (v.punchIn && v.punchOut && v.punchOut <= v.punchIn) er.punchOut = 'Must be after the in time';
-    if (!v.reason.trim()) er.reason = 'Say what happened';
-    setErrors(er);
-    if (Object.keys(er).length) return;
-    setSaving(true);
-    try {
-      await partnerFixAPI.create({ date: v.date, sessionId: form.sessionId, punchIn: v.punchIn, punchOut: v.punchOut, reason: v.reason.trim() });
-      toast.success('Request sent to the partner in charge of attendance');
-      onSent();
-    } catch (e) { toast.error('Could not send the request', e); }
-    setSaving(false);
-  }
-  return (
-    <Modal isOpen onClose={() => !saving && onClose()} title={form.sessionId ? 'Ask to fix this session' : 'I forgot to punch'}
-      description={form.sessionId ? `${dayLabel(form.date)} · now ${form.was}` : 'Add a visit you did not punch. Times are office time.'}
-      footer={<>
-        <button type="button" className="mac-btn mac-btn-secondary" onClick={onClose} disabled={saving}>Cancel</button>
-        <button type="submit" form="ph-fix-form" className="mac-btn mac-btn-primary" disabled={saving}>{saving ? 'Sending…' : 'Send request'}</button>
-      </>}>
-      <form id="ph-fix-form" onSubmit={e => { e.preventDefault(); send(); }} noValidate>
-        <p className="hr-note" style={{ marginTop: 0 }}>The partner in charge of attendance (or the super admin) checks it. Once approved, the session shows “By hand” with your reason.</p>
-        <FormGrid>
-          <Field label="Date" required error={errors.date}>
-            {id => <input id={id} className="mac-input" type="date" max={today} value={v.date} disabled={!!form.sessionId} onChange={e => set('date', e.target.value)} />}
-          </Field>
-          <span />
-          <Field label="Came in" required error={errors.punchIn}>
-            {id => <input id={id} className="mac-input" type="time" value={v.punchIn} onChange={e => set('punchIn', e.target.value)} />}
-          </Field>
-          <Field label="Left" required={v.date !== today} error={errors.punchOut} hint={v.date === today ? 'Leave empty if you are still in.' : undefined}>
-            {id => <input id={id} className="mac-input" type="time" value={v.punchOut} onChange={e => set('punchOut', e.target.value)} />}
-          </Field>
-          <Field label="What happened" required span={2} error={errors.reason}>
-            {id => <textarea id={id} className="mac-input" rows={3} maxLength={500} value={v.reason} onChange={e => set('reason', e.target.value)} placeholder="e.g. Forgot to punch out when I left at 7 pm" />}
-          </Field>
-        </FormGrid>
-      </form>
-    </Modal>
-  );
-}
-
-// `canEdit`: the super admin. Partners read the list and ask to fix their own sessions (`onAsk`).
-function SessionsList({ sessions, now, canEdit, onEdit, onDelete, myId, onAsk }) {
+// `canEdit`: the super admin. Partners read the list and ask for a punch out of their own (`onAsk`).
+function SessionsList({ sessions, now, canEdit, onEdit, onDelete, myId, onAsk, waiting }) {
   const [limit, setLimit] = useState(40);
   // whole days only: a day is never cut in half by the "show more" limit
   const all = [];
@@ -270,17 +206,17 @@ function SessionsList({ sessions, now, canEdit, onEdit, onDelete, myId, onAsk })
               {g.items.map(s => (
                 <li key={s.id} className={`ph-session ${canEdit ? '' : 'is-readonly'}`}>
                   <span className="cell-main ph-session-name">{s.name}</span>
-                  <span className="ph-session-times">{fmtTime(s.punchIn)} – {s.open ? <Badge color="green" dot>still in</Badge> : fmtTime(s.punchOut)}</span>
+                  <span className="ph-session-times">{fmtTime(s.punchIn)} – {s.missingOut ? <Badge color="red">no punch out</Badge> : s.open ? <Badge color="green" dot>still in</Badge> : fmtTime(s.punchOut)}</span>
                   <span className="ph-session-dur">{fmtHours(s.open ? partnerSessionMinutes(s, now) : s.minutes)}{s.open ? ' so far' : ''}</span>
                   <span className="ph-session-tags">
                     <ByHandBadge hand={sessionByHand(s)} showBy />
                     {s.note && <span className="ph-session-note" title={s.note}>“{s.note}”</span>}
                   </span>
-                  {!canEdit && onAsk && String(s.userId) === String(myId) && <span className="ph-session-actions">
-                    <button type="button" className="mac-btn mac-btn-ghost ph-mini" onClick={() => onAsk(s)} aria-label={`Ask to fix your session at ${fmtTime(s.punchIn)} on ${dayLabel(s.date)}`}><RiPencilLine size={14} aria-hidden="true" />Ask to fix</button>
+                  {!canEdit && onAsk && String(s.userId) === String(myId) && !s.open && <span className="ph-session-actions">
+                    {waiting.has(s.id) ? <Badge color="orange">Request sent</Badge> : <button type="button" className="mac-btn mac-btn-ghost ph-mini" onClick={() => onAsk(s)} aria-label={`Ask for the punch out of your session at ${fmtTime(s.punchIn)} on ${dayLabel(s.date)}`}><RiPencilLine size={14} aria-hidden="true" />{s.missingOut ? 'Ask for punch out' : 'Punch out wrong?'}</button>}
                   </span>}
                   {canEdit && <span className="ph-session-actions">
-                    <button type="button" className="mac-btn mac-btn-ghost ph-mini" onClick={() => onEdit(s)} aria-label={`Edit ${s.name}’s session at ${fmtTime(s.punchIn)} on ${dayLabel(s.date)}`}><RiPencilLine size={14} aria-hidden="true" />Edit</button>
+                    <button type="button" className="mac-btn mac-btn-ghost ph-mini" onClick={() => onEdit(s)} aria-label={`${s.punchOut ? 'Change' : 'Set'} the punch out of ${s.name}’s session at ${fmtTime(s.punchIn)} on ${dayLabel(s.date)}`}><RiPencilLine size={14} aria-hidden="true" />{s.punchOut ? 'Punch out' : 'Set punch out'}</button>
                     <button type="button" className="mac-btn mac-btn-ghost ph-mini is-danger" onClick={() => onDelete(s)} aria-label={`Delete ${s.name}’s session at ${fmtTime(s.punchIn)} on ${dayLabel(s.date)}`}><RiDeleteBinLine size={14} aria-hidden="true" />Delete</button>
                   </span>}
                 </li>
@@ -308,11 +244,10 @@ function downloadCsv(name, text) {
 
 export default function PartnerHours() {
   const toast = useToast();
-  // Only the super admin adds, changes or removes a session by hand. It is not a partner: no punch card.
+  // Only the super admin sets a punch out, removes a session, adds a meeting or sets a target. It is not a partner: no punch card.
   const { isSuperAdmin, isPartner, user } = useAuth();
   const canEdit = isSuperAdmin;
-  // A partner asks the partner in charge of attendance to add or fix one of their own sessions.
-  const [fixForm, setFixForm] = useState(null);
+  // A partner asks the partner in charge of attendance for a punch out they forgot.
   const [myFixes, setMyFixes] = useState([]);
   const [withdrawing, setWithdrawing] = useState(null);
   const loadFixes = useCallback(() => { if (isPartner) partnerFixAPI.mine().then(setMyFixes).catch(e => console.error(e)); }, [isPartner]);
@@ -335,7 +270,16 @@ export default function PartnerHours() {
   const [days, setDays] = useState(null);
   const [daysError, setDaysError] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState(null);
+  const [outOf, setOutOf] = useState(null);                  // the session whose punch out is being set or asked for
+  // ── the month tab ──
+  const [tab, setTab] = useState('month');
+  const thisMonth = today.slice(0, 7);
+  const [month, setMonth] = useState(() => todayIST().slice(0, 7));
+  const [monthData, setMonthData] = useState(null);          // { month, data, days }
+  const [monthError, setMonthError] = useState(null);
+  const [adding, setAdding] = useState('');                  // 'meeting' | 'targets'
+  const [removingMeeting, setRemovingMeeting] = useState(null);
+  const monthRef = useRef(month);
   const [removing, setRemoving] = useState(null);
   const rangeRef = useRef('');
   const rangeKey = `${range.from}|${range.to}`;
@@ -360,7 +304,16 @@ export default function PartnerHours() {
     if (rangeRef.current === key) setLoading(false);
   }, []);
 
+  const loadMonth = useCallback(async m => {
+    monthRef.current = m;
+    try {
+      const [d, rows] = await Promise.all([partnerAttendanceAPI.month(m), partnerAttendanceAPI.range(`${m}-01`, monthEnd(`${m}-01`))]);
+      if (monthRef.current === m) { setMonthData({ month: m, data: d, days: rows }); setMonthError(null); }
+    } catch (e) { console.error(e); if (monthRef.current === m) setMonthError(e); }
+  }, []);
+
   useEffect(() => { loadToday(); }, [loadToday]);
+  useEffect(() => { loadMonth(month); }, [month, loadMonth]);
   useEffect(() => { rangeRef.current = `${range.from}|${range.to}`; loadRange(range.from, range.to); }, [range, loadRange]);
   // The "so far" figures tick from the server's clock, without asking again.
   const offset = clock.offset;
@@ -370,13 +323,13 @@ export default function PartnerHours() {
   }, [offset]);
   // The other partners punch on their own screens: look again every minute and on coming back to the tab.
   useEffect(() => {
-    const again = () => { if (document.visibilityState === 'visible') loadToday(); };
+    const again = () => { if (document.visibilityState === 'visible') { loadToday(); loadMonth(monthRef.current); } };
     const id = setInterval(again, 60000);
     document.addEventListener('visibilitychange', again);
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', again); };
-  }, [loadToday]);
+  }, [loadToday, loadMonth]);
 
-  const refresh = useCallback(() => { loadToday(); loadRange(range.from, range.to, { quiet: true }); }, [loadToday, loadRange, range]);
+  const refresh = useCallback(() => { loadToday(); loadRange(range.from, range.to, { quiet: true }); loadMonth(monthRef.current); }, [loadToday, loadRange, loadMonth, range]);
 
   // Punching works only from the partner's own laptop (a passkey: Windows Hello, Touch ID).
   const dev = usePunchDevice(isPartner);
@@ -396,7 +349,7 @@ export default function PartnerHours() {
       const d = await dev.punch();
       applyToday(d);
       toast.success(wasIn ? `Punched out at ${fmtTime(d?.mine?.punchOut || d?.now)}` : `Punched in at ${fmtTime(d?.now)}`);
-      loadRange(range.from, range.to, { quiet: true });
+      loadRange(range.from, range.to, { quiet: true }); loadMonth(monthRef.current);
     } catch (e) { toast.error('Could not punch', e); loadToday(); }
     setPunching(false);
   }
@@ -443,8 +396,10 @@ export default function PartnerHours() {
     downloadCsv(`partner-hours_${whoId ? whoName.replace(/\s+/g, '-').toLowerCase() : 'everyone'}_${range.from}_to_${range.to}_by-${group}.csv`, tableCsv(table));
     toast.success('CSV downloaded');
   }
-  const startAdd = () => setForm({ userId: whoId || '', date: today, punchIn: '', punchOut: '', note: '' });
-  const startEdit = s => setForm({ id: s.id, userId: s.userId, name: s.name, date: s.date, open: s.open, punchIn: toHM(s.punchIn), punchOut: toHM(s.punchOut), note: s.note || '' });
+  const colors = Object.fromEntries(partners.map(p => [p.userId, p.color]));
+  const nameOf = id => partners.find(p => p.userId === String(id))?.name || 'Partner';
+  const missing = data?.missingOuts || [];
+  const waiting = new Set(myFixes.filter(r => r.status === 'PENDING').map(r => r.sessionId));
   async function remove() {
     await partnerAttendanceAPI.removeSession(removing.id);
     toast.success('Session deleted');
@@ -460,6 +415,28 @@ export default function PartnerHours() {
           : isSuperAdmin ? <PartnersNowCard data={data} now={clock.now} />
           : <PunchCard data={data} now={clock.now} busy={punching} onPunch={startPunch} dev={dev} onSetUp={setUpLaptop} />}
 
+        {missing.length > 0 && (
+          <ul className="ph-missing" aria-label="Forgotten punch outs">
+            {missing.map(s => (
+              <li key={s.id}>
+                <span><strong>{canEdit ? nameOf(s.userId) : 'You'} did not punch out on {dayLabel(s.date)}.</strong> In at {fmtTime(s.punchIn)}. It counts 0 hours until the punch out is set.</span>
+                {waiting.has(s.id) ? <Badge color="orange">Request sent</Badge>
+                  : <button type="button" className="mac-btn mac-btn-secondary" onClick={() => setOutOf({ ...s, name: nameOf(s.userId) })}>{canEdit ? 'Set punch out' : 'Ask for punch out'}</button>}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <TabBar label="View" value={tab} onChange={setTab} tabs={[['month', 'Month'], ['hours', 'Hours and sessions']]} />
+
+        {tab === 'month' && (
+          <MonthView month={month} thisMonth={thisMonth} today={today} onMonth={m => { setMonth(m); setMonthError(null); }}
+            data={monthData?.month === month ? monthData.data : null} days={monthData?.month === month ? monthData.days : null}
+            error={monthData?.month === month ? null : monthError} onRetry={() => { setMonthError(null); loadMonth(month); }}
+            colors={colors} now={clock.now} canEdit={canEdit} onTargets={() => setAdding('targets')} onMeeting={() => setAdding('meeting')} onRemoveMeeting={setRemovingMeeting} />
+        )}
+
+        {tab === 'hours' && <>
         <section className="mac-card ph-controls" aria-label="Range">
           <Chips label="Range" value={preset} onChange={pickPreset} options={PRESETS.map(([value, label]) => ({ value, label }))} />
           <div className="ph-controls-row">
@@ -529,24 +506,22 @@ export default function PartnerHours() {
                     <h2 className="section-title">Sessions</h2>
                     <p className="hr-note">{whoName} · {rangeText} · {plural(result.sessions.length, 'session')}, newest first</p>
                   </div>
-                  {canEdit && <button type="button" className="mac-btn mac-btn-primary" onClick={startAdd}><RiAddLine size={16} aria-hidden="true" />Add session</button>}
-                  {!canEdit && isPartner && <button type="button" className="mac-btn mac-btn-secondary" onClick={() => setFixForm({ date: today, punchIn: '', punchOut: '', reason: '' })}><RiAddLine size={16} aria-hidden="true" />I forgot to punch</button>}
                 </div>
                 {result.sessions.length === 0
-                  ? <EmptyPanel icon={RiHistoryLine} title="No sessions in this range" text={canEdit ? 'Add a session by hand for a visit that was not punched.' : 'Punch in above. A visit that was not punched can be added by the super admin.'} />
-                  : <SessionsList key={`${rangeKey}|${whoId}`} sessions={result.sessions} now={clock.now} canEdit={canEdit} onEdit={startEdit} onDelete={setRemoving}
-                    myId={user?.id} onAsk={isPartner ? s => setFixForm({ sessionId: s.id, date: s.date, punchIn: toHM(s.punchIn), punchOut: toHM(s.punchOut) || '', reason: '', was: `${fmtTime(s.punchIn)} – ${s.open ? 'still in' : fmtTime(s.punchOut)}` }) : null} />}
+                  ? <EmptyPanel icon={RiHistoryLine} title="No sessions in this range" text="Sessions appear here when partners punch in." />
+                  : <SessionsList key={`${rangeKey}|${whoId}`} sessions={result.sessions} now={clock.now} canEdit={canEdit} onEdit={setOutOf} onDelete={setRemoving}
+                    myId={user?.id} onAsk={isPartner ? setOutOf : null} waiting={waiting} />}
               </section>
 
               {isPartner && myFixes.length > 0 && (
                 <section className="mac-card hr-card" aria-label="My requests">
-                  <h2 className="section-title">My requests to add or fix a session</h2>
+                  <h2 className="section-title">My punch out requests</h2>
                   <ul className="home-list">
                     {myFixes.slice(0, 20).map(r => (
                       <li key={r.id} className="att-req">
                         <div className="att-req-main">
-                          <strong>{dayLabel(r.date)} · {r.sessionId ? 'Fix a session' : 'Forgot to punch'}</strong>
-                          <span className="faint">In {r.punchIn} · Out {r.punchOut || 'still in'} — {r.reason}</span>
+                          <strong>{dayLabel(r.date)}</strong>
+                          <span className="faint">In {fmtTime(r.punchIn)} · Out {r.punchOut ? fmtTime(r.punchOut) : 'still in'} — {r.reason}</span>
                           {r.decisionNote && <span className="faint">{r.status === 'REJECTED' ? 'Reason: ' : 'Note: '}{r.decisionNote}{r.decidedBy ? ` (${r.decidedBy})` : ''}</span>}
                         </div>
                         <div className="home-row-side">
@@ -565,10 +540,16 @@ export default function PartnerHours() {
               )}
             </>
           )}
-        <p className="hr-note ph-foot"><RiInformationLine size={14} aria-hidden="true" />Partner hours are only a record of who was in when. They are never used for payroll. A partner asks to add or fix a session; the partner in charge of attendance or the super admin approves it.</p>
+        </>}
+        <p className="hr-note ph-foot"><RiInformationLine size={14} aria-hidden="true" />Partner hours are only a record of who was in when. They are never used for payroll. A missed punch in is not added later. A forgotten punch out can be asked for, and the partner in charge of attendance or the super admin approves it.</p>
       </div>
 
-      {fixForm && <FixRequestForm form={fixForm} today={today} onClose={() => setFixForm(null)} onSent={() => { setFixForm(null); loadFixes(); }} />}
+      {outOf && <PunchOutForm session={outOf} ask={!canEdit} onClose={() => setOutOf(null)} onSaved={() => { setOutOf(null); loadFixes(); refresh(); }} />}
+      {canEdit && adding === 'meeting' && monthData && <MeetingForm partners={monthData.data.partners} today={today} onClose={() => setAdding('')} onSaved={() => { setAdding(''); refresh(); }} />}
+      {canEdit && adding === 'targets' && monthData && <TargetsForm partners={monthData.data.partners} month={thisMonth} onClose={() => setAdding('')} onSaved={() => { setAdding(''); refresh(); }} />}
+      <ConfirmDialog isOpen={canEdit && !!removingMeeting} onClose={() => setRemovingMeeting(null)} title="Delete this meeting?" confirmLabel="Delete meeting"
+        message={removingMeeting ? `${removingMeeting.title}, ${dayLabel(removingMeeting.date)}. Its hours are taken off everyone who was there.` : ''}
+        onConfirm={async () => { await partnerAttendanceAPI.removeMeeting(removingMeeting.id); toast.success('Meeting deleted'); refresh(); }} />
       <ConfirmDialog isOpen={!!withdrawing} onClose={() => setWithdrawing(null)} danger={false} confirmLabel="Withdraw"
         title="Withdraw this request?" message="It is taken off the list of the partner in charge of attendance. You can send a new one."
         onConfirm={async () => { await partnerFixAPI.cancel(withdrawing.id); toast.success('Request withdrawn'); loadFixes(); }} />
@@ -580,10 +561,9 @@ export default function PartnerHours() {
           onSaved={() => { const out = workAsk === true; setWorkAsk(false); setWorkKey(k => k + 1); if (out) punch(); else toast.success('Saved what you worked on'); }} />
       )}
 
-      {canEdit && form && <SessionForm form={form} partners={partners} today={today} onClose={() => setForm(null)} onSaved={() => { setForm(null); refresh(); }} />}
       <ConfirmDialog isOpen={canEdit && !!removing} onClose={() => setRemoving(null)} onConfirm={remove}
         title="Delete this session?" confirmLabel="Delete session"
-        message={removing ? `${removing.name}, ${dayLabel(removing.date)}, ${fmtTime(removing.punchIn)} – ${removing.open ? 'still in' : fmtTime(removing.punchOut)} (${fmtHours(removing.minutes)}). Its hours are taken off the totals. This cannot be undone.` : ''} />
+        message={removing ? `${removing.name}, ${dayLabel(removing.date)}, ${fmtTime(removing.punchIn)} – ${removing.missingOut ? 'no punch out' : removing.open ? 'still in' : fmtTime(removing.punchOut)} (${fmtHours(removing.minutes)}). Its hours are taken off the totals. This cannot be undone.` : ''} />
     </div>
   );
 }

@@ -19,6 +19,7 @@ import { inr } from '../lib/money';
 import { IbcsBars } from '../components/charts/ibcs';
 import TodayAttendance from '../components/dashboard/TodayAttendance';
 import PartnerPunch from '../components/dashboard/PartnerPunch';
+import PartnerMonthCard from '../components/dashboard/PartnerMonthCard';
 import WorkAnalytics from '../components/work/WorkAnalytics';
 
 const fmt = n => inr(n);
@@ -171,6 +172,9 @@ export function DashboardView({ data, subtitle, noMoney }) {
 
         {/* My punch in / out and the other partners' today (a record only; hidden when not offered) */}
         <PartnerPunch />
+
+        {/* Every partner's hours against the month's target, health score and time together */}
+        {!noMoney && <PartnerMonthCard />}
 
         {/* Headline tiles + profit & loss */}
         <div className="dash-top">

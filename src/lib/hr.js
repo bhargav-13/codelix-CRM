@@ -52,20 +52,24 @@ export const attendanceAPI = {
 // ─── Partner Hours (partners, and the super admin who enters sessions by hand) ──
 // A partner comes and goes at any time, any day, any number of times a day. Every in → out is a
 // session; the hours are only a record and never reach payroll. Times are office local date-times.
-// today / punch → { now, mine: PartnerDay, partners: [PartnerDay] }
+// today / punch → { now, mine: PartnerDay, partners: [PartnerDay], missingOuts: [PartnerSession] (own; everyone's for the super admin) }
 // PartnerDay     = { userId, name, date, in (a session is open now), punchIn (first in),
-//                    punchOut (last out, missing while in), workedMinutes, sessions: [PartnerSession] }
-// PartnerSession = { id, userId, date, punchIn, punchOut, minutes, editedBy, note }
+//                    punchOut (last out, missing while in), workedMinutes, sessions: [PartnerSession],
+//                    meetings: [{ id, title, startsAt, endsAt, minutes, addedMinutes, names }] }
+// PartnerSession = { id, userId, date, punchIn, punchOut, minutes, missingOut (forgot to punch out: counts for nothing), editedBy, note }
 export const partnerAttendanceAPI = {
   today: () => http.get('/partner-attendance/today'),
   // in when nothing is open, out when a session is open; proof = signPunch() from the partner's own laptop
   punch: proof => http.post('/partner-attendance/punch', proof),
   range: (from, to) => list(http.get(`/partner-attendance${query({ from, to })}`)), // only days with sessions; max 400 days
-  // By hand: the super admin only (the server refuses everyone else). punchIn / punchOut are "HH:mm" on `date`.
-  addSession: ({ userId, date, punchIn, punchOut, note }) =>
-    http.post('/partner-attendance/sessions', { userId, date, punchIn, punchOut, note: note || null }),
-  updateSession: (id, { date, punchIn, punchOut, note }) =>
-    http.put(`/partner-attendance/sessions/${enc(id)}`, { date, punchIn, punchOut: punchOut || null, note: note || null }),
+  // "YYYY-MM" → { month, now, daysInMonth, daysLeft, partners: [hours, target, health …], groups, segments, meetings }
+  month: month => http.get(`/partner-attendance/month${query({ month })}`),
+  // The super admin only (the server refuses everyone else). Times are "HH:mm"; a punch out at or
+  // before the punch in is the next day. Nobody can add a session or change a punch in.
+  setPunchOut: (id, { punchOut, note }) => http.put(`/partner-attendance/sessions/${enc(id)}`, { punchOut, note: note || null }),
+  setTarget: (userId, hours) => http.put(`/partner-attendance/targets/${enc(userId)}`, { hours }),
+  addMeeting: ({ title, date, from, to, userIds }) => http.post('/partner-attendance/meetings', { title, date, from, to, userIds }),
+  removeMeeting: id => http.del(`/partner-attendance/meetings/${enc(id)}`),
   removeSession: id => http.del(`/partner-attendance/sessions/${enc(id)}`),
 };
 
@@ -126,12 +130,11 @@ export const punchRequestsAPI = {
   reject: (id, note) => http.post(`/attendance/punch-requests/${enc(id)}/reject`, { note }),
 };
 
-// ─── A partner's "add / fix my session" requests ────────────────
+// ─── A partner's "I forgot to punch out" requests ───────────────
 // Partner: create / mine / cancel (own). The partner in charge of attendance (never for their own)
-// or the super admin: list / approve / reject. sessionId empty = add a session they forgot.
+// or the super admin: list / approve / reject. A missed punch in cannot be asked for.
 export const partnerFixAPI = {
-  create: ({ date, sessionId, punchIn, punchOut, reason }) =>
-    http.post('/partner-attendance/fix-requests', { date, sessionId: sessionId || null, punchIn, punchOut: punchOut || null, reason }),
+  create: ({ sessionId, punchOut, reason }) => http.post('/partner-attendance/fix-requests', { sessionId, punchOut, reason }),
   mine: () => list(http.get('/partner-attendance/fix-requests/mine')),
   cancel: id => http.post(`/partner-attendance/fix-requests/${enc(id)}/cancel`),
   list: status => list(http.get(`/partner-attendance/fix-requests${query({ status })}`)),
@@ -507,10 +510,11 @@ export function wfhSpan(r) {
 // ─── Partner Hours wording (dashboard card + the Partner Hours page) ─
 // `now` is the server's clock in ms, so "so far" figures tick without asking again.
 const sessionEnd = (s, now) => (s.punchOut ? new Date(s.punchOut).getTime() : now || Date.now());
-export const partnerSessionMinutes = (s, now) => (s?.punchOut && s.minutes != null ? +s.minutes || 0
+export const partnerSessionMinutes = (s, now) => (s?.missingOut ? 0 : s?.punchOut && s.minutes != null ? +s.minutes || 0
   : Math.max(0, Math.floor((sessionEnd(s, now) - new Date(s.punchIn).getTime()) / 60000)));
-export const partnerOpenSession = day => (day?.sessions || []).find(s => !s.punchOut) || null;
-export const partnerDayMinutes = (day, now) => (day?.sessions || []).reduce((sum, s) => sum + partnerSessionMinutes(s, now), 0);
+export const partnerOpenSession = day => (day?.sessions || []).find(s => !s.punchOut && !s.missingOut) || null;
+export const partnerDayMinutes = (day, now) => (day?.sessions || []).reduce((sum, s) => sum + partnerSessionMinutes(s, now), 0)
+  + (day?.meetings || []).reduce((sum, m) => sum + (m.addedMinutes || 0), 0);
 const sessionCount = n => `${n} session${n === 1 ? '' : 's'}`;
 // "6h 40m today in 3 sessions"
 export const partnerDayTotal = (day, now) => `${fmtMinutes(partnerDayMinutes(day, now))} today in ${sessionCount((day?.sessions || []).length)}`;

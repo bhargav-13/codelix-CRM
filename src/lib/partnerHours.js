@@ -2,7 +2,8 @@
 // Partner Hours — the analytics maths, kept pure (no React, no network) so it
 // can be checked on its own. Input is what GET /partner-attendance sends:
 // one row per partner per day that has sessions,
-//   { userId, name, date, sessions: [{ id, punchIn, punchOut, minutes, editedBy, note }] }
+//   { userId, name, date, sessions: [{ id, punchIn, punchOut, minutes, missingOut, editedBy, note }], meetings: [{ addedMinutes }] }
+// A meeting adds only the time the partner was not punched in for; a forgotten punch out counts 0.
 // with office-local date-times ("2026-11-30T10:05:00+05:30"). Dates are YYYY-MM-DD.
 // ================================================================
 const pad = n => String(n).padStart(2, '0');
@@ -96,6 +97,12 @@ export function periodsOf(from, to, group) {
   return out;
 }
 
+// "19:00", "01:00" → 360: a time at or before the first is on the next day
+export function minutesBetween(from, to) {
+  const m = v => +v.slice(0, 2) * 60 + +v.slice(3, 5);
+  return (m(to) - m(from) + 1440) % 1440 || 1440;
+}
+
 // ── Sessions ─────────────────────────────────────────────────────
 // Minutes after midnight of an office-local date-time ("…T10:05:00+05:30" → 605)
 export function minuteOfDay(v) {
@@ -104,6 +111,7 @@ export function minuteOfDay(v) {
 }
 // A closed session is what the server counted; an open one runs up to `now` (ms).
 export function sessionMinutes(s, now) {
+  if (s?.missingOut) return 0;
   if (s?.punchOut && s.minutes != null) return Math.max(0, +s.minutes || 0);
   const start = new Date(s?.punchIn).getTime();
   const end = s?.punchOut ? new Date(s.punchOut).getTime() : now ?? Date.now();
@@ -140,15 +148,16 @@ export function analyse(days, { from, to, group = 'day', partners = [], userId =
     const id = String(d.userId);
     if (!d?.date || d.date < from || d.date > to || (one && id !== one)) continue;
     const list = (d.sessions || []).filter(s => s?.punchIn);
-    if (!list.length) continue;
+    const meetings = d.meetings || [];
+    if (!list.length && !meetings.length) continue;
     if (!names.has(id)) names.set(id, d.name || 'Partner');
-    const open = list.some(s => !s.punchOut);
+    const open = list.some(s => !s.punchOut && !s.missingOut);
     const ins = list.map(s => minuteOfDay(s.punchIn)).filter(v => v != null);
     const outs = list.map(s => minuteOfDay(s.punchOut)).filter(v => v != null);
     rows.push({
       userId: id, name: names.get(id), date: d.date, sessions: list.length, open, list,
       hand: [...new Set(list.map(s => s.editedBy).filter(Boolean))],   // who entered or changed a session by hand
-      minutes: list.reduce((sum, s) => sum + sessionMinutes(s, now), 0),
+      minutes: list.reduce((sum, s) => sum + sessionMinutes(s, now), 0) + meetings.reduce((sum, m) => sum + (m.addedMinutes || 0), 0),
       firstIn: ins.length ? Math.min(...ins) : null,
       lastOut: !open && outs.length ? Math.max(...outs) : null,     // still in: the day has no out time yet
     });
@@ -170,7 +179,7 @@ export function analyse(days, { from, to, group = 'day', partners = [], userId =
     }
     addDay(stats.get(r.userId), r); addDay(all, r); dates.add(r.date);
   }
-  const sessions = rows.flatMap(r => r.list.map(s => ({ ...s, userId: r.userId, name: r.name, date: r.date, open: !s.punchOut, minutes: sessionMinutes(s, now) })))
+  const sessions = rows.flatMap(r => r.list.map(s => ({ ...s, userId: r.userId, name: r.name, date: r.date, open: !s.punchOut && !s.missingOut, minutes: sessionMinutes(s, now) })))
     .sort((a, b) => (a.date === b.date ? String(b.punchIn).localeCompare(String(a.punchIn)) : b.date.localeCompare(a.date)));
   return {
     people, periods, sessions,
