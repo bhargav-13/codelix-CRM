@@ -40,10 +40,10 @@ export function usePunchDevice(enabled = true) {
     } finally { setSettingUp(false); }
   }, []);
 
-  /** Punch with this laptop's signature (asks for the fingerprint / PIN first). */
-  const punch = useCallback(async () => {
-    if (state === 'off') return partnerAttendanceAPI.punch();
-    return partnerAttendanceAPI.punch(await signPunch());
+  /** Punch with this laptop's signature (asks for the fingerprint / PIN first). minus: { minusMinutes, minusReason } at punch out. */
+  const punch = useCallback(async minus => {
+    if (state === 'off') return partnerAttendanceAPI.punch(minus);
+    return partnerAttendanceAPI.punch({ ...await signPunch(), ...minus });
   }, [state]);
 
   return { state, device, support, settingUp, setUp, punch, reload: load };

@@ -1,0 +1,11 @@
+/* Punch out: time to take off the session */
+.mt { display: flex; flex-direction: column; gap: 16px; }
+.mt-time { display: grid; grid-template-columns: 110px 110px; gap: 12px; }
+.mt .field { margin: 0; }
+.mt-problem { margin: 0; color: var(--bad); font-size: var(--fs-sm); }
+.mt-sum { margin: 0; padding: 12px 16px; border-radius: var(--r-sm); background: var(--surface-2); }
+.mt-sum > div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
+.mt-sum dt { color: var(--ink-2); }
+.mt-sum dd { margin: 0; font-variant-numeric: tabular-nums; color: var(--ink); }
+.mt-sum .is-total { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line); font-weight: 650; }
+.mt-sum .is-total dt { color: var(--ink); }

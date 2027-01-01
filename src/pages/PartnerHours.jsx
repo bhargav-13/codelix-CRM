@@ -27,12 +27,13 @@ import { PunchOutForm, MeetingForm, TargetsForm } from '../components/hr/Partner
 import { useAuth } from '../contexts/AuthContext';
 import {
   partnerAttendanceAPI, partnerFixAPI, partnerMyStatus, partnerOtherStatus, partnerSessionMinutes, fmtTime, toHM, todayIST,
-  sessionByHand, partnerDayByHand, partnerDayHandText,
+  partnerMinusText, partnerOpenSession, sessionByHand, partnerDayByHand, partnerDayHandText,
 } from '../lib/hr';
 import {
   PRESETS, presetRange, rangeProblem, analyse, hoursTable, tableCsv, fmtHours, fmtTimeOfDay, dayLabel, spanLabel, daysInRange, monthEnd,
 } from '../lib/partnerHours';
 import { DeviceGate, DeviceLine, usePunchDevice } from '../components/hr/usePunchDevice';
+import MinusTimeDialog from '../components/hr/MinusTimeDialog';
 import WorkLogDialog from '../components/work/WorkLogDialog';
 import WorkAnalytics from '../components/work/WorkAnalytics';
 import './HR.css';
@@ -73,7 +74,7 @@ function PunchCard({ data, now, busy, onPunch, dev, onSetUp }) {
         <ul className="ph-chips" aria-label="My sessions today">
           {sessions.map(s => (
             <li key={s.id} className={`ph-chip ${s.punchOut ? '' : 'is-open'} ${sessionByHand(s) ? 'is-hand' : ''}`}>
-              {toHM(s.punchIn)}–{s.punchOut ? toHM(s.punchOut) : 'now'}<b>{fmtHours(partnerSessionMinutes(s, now))}</b>
+              {toHM(s.punchIn)}–{s.punchOut ? toHM(s.punchOut) : 'now'}<b title={partnerMinusText(s) || undefined}>{fmtHours(partnerSessionMinutes(s, now))}</b>
               <ByHandMark hand={sessionByHand(s)} />
             </li>
           ))}
@@ -151,7 +152,7 @@ function MonthView({ month, thisMonth, today, onMonth, data, days, error, onRetr
           <section className="mac-card hr-card" aria-label="Together">
             <div>
               <h2 className="section-title">Together</h2>
-              <p className="hr-note">Time when everyone in the group was punched in, or in a meeting, at the same moment.</p>
+              <p className="hr-note">Time when everyone in the group was punched in from the office Wi-Fi, or in a meeting, at the same moment.</p>
             </div>
             <TogetherHours data={data} />
           </section>
@@ -210,6 +211,8 @@ function SessionsList({ sessions, now, canEdit, onEdit, onDelete, myId, onAsk, w
                   <span className="ph-session-dur">{fmtHours(s.open ? partnerSessionMinutes(s, now) : s.minutes)}{s.open ? ' so far' : ''}</span>
                   <span className="ph-session-tags">
                     <ByHandBadge hand={sessionByHand(s)} showBy />
+                    {s.officeWifi === false && <Badge color="gray">Not on office Wi-Fi</Badge>}
+                    {partnerMinusText(s) && <span className="ph-session-note" title={partnerMinusText(s)}>{partnerMinusText(s)}</span>}
                     {s.note && <span className="ph-session-note" title={s.note}>“{s.note}”</span>}
                   </span>
                   {!canEdit && onAsk && String(s.userId) === String(myId) && !s.open && <span className="ph-session-actions">
@@ -252,7 +255,10 @@ export default function PartnerHours() {
   const [withdrawing, setWithdrawing] = useState(null);
   const loadFixes = useCallback(() => { if (isPartner) partnerFixAPI.mine().then(setMyFixes).catch(e => console.error(e)); }, [isPartner]);
   useEffect(() => { loadFixes(); }, [loadFixes]);
-  // Punching out first asks what the time went on (required).
+  // Punching out first asks what to take off (lunch, a break), then what the time went on (required);
+  // the punch follows the save.
+  const [minusAsk, setMinusAsk] = useState(false);
+  const [minus, setMinus] = useState(null);
   const [workAsk, setWorkAsk] = useState(false);
   const [workKey, setWorkKey] = useState(0);
   // today, my day and every partner's status now — plus the server's clock
@@ -339,14 +345,14 @@ export default function PartnerHours() {
   }
   function startPunch() {
     if (punching) return;
-    if (data?.mine?.in) setWorkAsk(true); else punch();
+    if (data?.mine?.in) setMinusAsk(true); else punch();
   }
-  async function punch() {
+  async function punch(less) {
     if (punching) return;
     const wasIn = !!data?.mine?.in;
     setPunching(true);
     try {
-      const d = await dev.punch();
+      const d = await dev.punch(less);
       applyToday(d);
       toast.success(wasIn ? `Punched out at ${fmtTime(d?.mine?.punchOut || d?.now)}` : `Punched in at ${fmtTime(d?.now)}`);
       loadRange(range.from, range.to, { quiet: true }); loadMonth(monthRef.current);
@@ -553,12 +559,14 @@ export default function PartnerHours() {
       <ConfirmDialog isOpen={!!withdrawing} onClose={() => setWithdrawing(null)} danger={false} confirmLabel="Withdraw"
         title="Withdraw this request?" message="It is taken off the list of the partner in charge of attendance. You can send a new one."
         onConfirm={async () => { await partnerFixAPI.cancel(withdrawing.id); toast.success('Request withdrawn'); loadFixes(); }} />
+      {minusAsk && partnerOpenSession(data?.mine) && <MinusTimeDialog session={partnerOpenSession(data.mine)} now={clock.now} onClose={() => setMinusAsk(false)}
+        onNext={less => { setMinus(less); setMinusAsk(false); setWorkAsk(true); }} />}
       {isPartner && (
         <WorkLogDialog open={!!workAsk} date={today} required={workAsk === true}
-          workedMinutes={data?.mine ? (data.mine.sessions || []).reduce((s, x) => s + partnerSessionMinutes(x, clock.now), 0) : null}
+          workedMinutes={data?.mine ? (data.mine.sessions || []).reduce((s, x) => s + partnerSessionMinutes(x, clock.now), 0) - (workAsk === true ? minus?.minusMinutes || 0 : 0) : null}
           submitLabel={workAsk === true ? 'Save and punch out' : 'Save'}
           onClose={() => setWorkAsk(false)}
-          onSaved={() => { const out = workAsk === true; setWorkAsk(false); setWorkKey(k => k + 1); if (out) punch(); else toast.success('Saved what you worked on'); }} />
+          onSaved={() => { const out = workAsk === true; setWorkAsk(false); setWorkKey(k => k + 1); if (out) punch(minus); else toast.success('Saved what you worked on'); }} />
       )}
 
       <ConfirmDialog isOpen={canEdit && !!removing} onClose={() => setRemoving(null)} onConfirm={remove}

@@ -6,7 +6,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RiLoginBoxLine, RiLogoutBoxRLine, RiTimeLine } from '@remixicon/react';
 import { useToast } from '../ui/kit';
-import { partnerAttendanceAPI, partnerMyStatus, partnerOtherStatus, partnerDayByHand, partnerDayHandText, partnerSessionMinutes, fmtTime, todayIST } from '../../lib/hr';
+import { partnerAttendanceAPI, partnerMyStatus, partnerOtherStatus, partnerDayByHand, partnerDayHandText, partnerOpenSession, partnerSessionMinutes, fmtTime, todayIST } from '../../lib/hr';
+import MinusTimeDialog from '../hr/MinusTimeDialog';
 import WorkLogDialog from '../work/WorkLogDialog';
 import { dayLabel } from '../../lib/partnerHours';
 import { useAuth } from '../../contexts/AuthContext';
@@ -54,7 +55,7 @@ export function PartnerPunchView({ data, now, busy, onPunch, dev, onSetUp }) {
         <div className="pp-missing"><Notice>You did not punch out on {data.missingOuts.map(s => dayLabel(s.date)).join(', ')}. Those hours do not count yet. <Link className="link" to="/partner-hours">Ask for the punch out</Link></Notice></div>
       )}
       <div className="pp-foot">
-        <span className="faint">Punch in and out as often as you come and go. When you punch out you are asked what you worked on. Not used for payroll.</span>
+        <span className="faint">Punch in and out as often as you come and go. When you punch out you can take off a break, then say what you worked on. Not used for payroll.</span>
         <Link className="link pp-week-link" to="/partner-hours">Partner Hours →</Link>
       </div>
     </section>
@@ -94,18 +95,21 @@ export default function PartnerPunch() {
     try { const d = await dev.setUp(); toast.success(`This laptop is set up for punching (${d?.label || 'laptop'})`); }
     catch (e) { toast.error('Could not set up this laptop', e); dev.reload(); }
   }
-  // Punching out first asks what the time went on (required); the punch follows the save.
+  // Punching out first asks what to take off (lunch, a break), then what the time went on (required);
+  // the punch follows the save.
+  const [minusAsk, setMinusAsk] = useState(false);
+  const [minus, setMinus] = useState(null);
   const [workAsk, setWorkAsk] = useState(false);
   function startPunch() {
     if (busy) return;
-    if (data?.mine?.in) setWorkAsk(true); else punch();
+    if (data?.mine?.in) setMinusAsk(true); else punch();
   }
-  async function punch() {
+  async function punch(less) {
     if (busy) return;
     const wasIn = !!data?.mine?.in;
     setBusy(true);
     try {
-      const d = await dev.punch();
+      const d = await dev.punch(less);
       apply(d);
       toast.success(wasIn ? `Punched out at ${fmtTime(d?.mine?.punchOut || d?.now)}` : `Punched in at ${fmtTime(d?.now)}`);
     } catch (e) { toast.error('Could not punch', e); }
@@ -116,9 +120,11 @@ export default function PartnerPunch() {
   return (
     <>
       <PartnerPunchView data={data} now={clock.now} busy={busy} onPunch={startPunch} dev={dev} onSetUp={setUpLaptop} />
+      {minusAsk && partnerOpenSession(data.mine) && <MinusTimeDialog session={partnerOpenSession(data.mine)} now={clock.now} onClose={() => setMinusAsk(false)}
+        onNext={less => { setMinus(less); setMinusAsk(false); setWorkAsk(true); }} />}
       <WorkLogDialog open={workAsk} required date={data.mine?.date || todayIST()} submitLabel="Save and punch out"
-        workedMinutes={(data.mine?.sessions || []).reduce((s, x) => s + partnerSessionMinutes(x, clock.now), 0)}
-        onClose={() => setWorkAsk(false)} onSaved={() => { setWorkAsk(false); punch(); }} />
+        workedMinutes={(data.mine?.sessions || []).reduce((s, x) => s + partnerSessionMinutes(x, clock.now), 0) - (minus?.minusMinutes || 0)}
+        onClose={() => setWorkAsk(false)} onSaved={() => { setWorkAsk(false); punch(minus); }} />
     </>
   );
 }

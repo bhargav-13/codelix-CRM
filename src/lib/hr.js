@@ -56,10 +56,11 @@ export const attendanceAPI = {
 // PartnerDay     = { userId, name, date, in (a session is open now), punchIn (first in),
 //                    punchOut (last out, missing while in), workedMinutes, sessions: [PartnerSession],
 //                    meetings: [{ id, title, startsAt, endsAt, minutes, addedMinutes, names }] }
-// PartnerSession = { id, userId, date, punchIn, punchOut, minutes, missingOut (forgot to punch out: counts for nothing), editedBy, note }
+// PartnerSession = { id, userId, date, punchIn, punchOut, minutes (after minusMinutes), missingOut (forgot to punch out: counts for nothing), editedBy, note,
+//                    minusMinutes, minusReason (taken off at punch out), officeWifi (false: not at the office, so never "together"; missing: not known) }
 export const partnerAttendanceAPI = {
   today: () => http.get('/partner-attendance/today'),
-  // in when nothing is open, out when a session is open; proof = signPunch() from the partner's own laptop
+  // in when nothing is open, out when a session is open; proof = signPunch() from the partner's own laptop, plus { minusMinutes, minusReason } at punch out
   punch: proof => http.post('/partner-attendance/punch', proof),
   range: (from, to) => list(http.get(`/partner-attendance${query({ from, to })}`)), // only days with sessions; max 400 days
   // "YYYY-MM" → { month, now, daysInMonth, daysLeft, partners: [hours, target, health …], groups, segments, meetings }
@@ -518,6 +519,8 @@ export const partnerDayMinutes = (day, now) => (day?.sessions || []).reduce((sum
 const sessionCount = n => `${n} session${n === 1 ? '' : 's'}`;
 // "6h 40m today in 3 sessions"
 export const partnerDayTotal = (day, now) => `${fmtMinutes(partnerDayMinutes(day, now))} today in ${sessionCount((day?.sessions || []).length)}`;
+// What was taken off a session at punch out: "1h taken off: Lunch", or '' when nothing was
+export const partnerMinusText = s => (s?.minusMinutes > 0 ? `${fmtMinutes(s.minusMinutes)} taken off${s.minusReason ? `: ${s.minusReason}` : ''}` : '');
 // Mine: { state: 'in' | 'out' | 'none', text, sub }
 export function partnerMyStatus(day, now) {
   const open = partnerOpenSession(day);

@@ -78,6 +78,9 @@
 .pm-lane { position: relative; height: 26px; border-radius: 6px; background: var(--surface-2); }
 .pm-session, .pm-seg { position: absolute; top: 0; bottom: 0; min-width: 3px; border-radius: 6px; background: var(--c); }
 .pm-session.is-open { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+/* not on the office Wi-Fi: hours count, together does not */
+.pm-session.is-away { background: repeating-linear-gradient(135deg, var(--c) 0 5px, color-mix(in srgb, var(--c) 35%, var(--surface)) 5px 10px); }
+.pm-away-note { margin: 0; }
 /* a meeting is a band over the lane, so the punched time under it stays visible */
 .pm-session.is-meeting { top: 7px; bottom: 7px; z-index: 1; border-radius: 4px; background: var(--surface); border: 2px solid var(--c); }
 .pm-missing { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 10px; font-size: var(--fs-sm); font-weight: 500; color: var(--bad); white-space: nowrap; overflow: hidden; }
