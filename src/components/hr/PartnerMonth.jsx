@@ -215,7 +215,6 @@ export function DayTimeline({ data, days, date, min, max, onDate, colors, now })
         </div>
         <p className="hr-note">{some ? `${everyone ? `All ${data.partners.length} together ${fmtHours(everyone)}. ` : ''}Two or more together ${fmtHours(some)}.` : bars.length ? 'Nobody was together at the office this day.' : 'Nobody was in this day.'}</p>
       </div>
-      {bars.some(b => b.away) && <p className="hr-note pm-away-note">Striped: not on the office Wi-Fi, or from before it was recorded, so not counted as together.</p>}
       <div className="pm-chart">
         {rows.map(r => (
           <div key={r.p.userId} className="pm-row">
@@ -243,6 +242,12 @@ export function DayTimeline({ data, days, date, min, max, onDate, colors, now })
         </div>
         <div className="pm-row pm-axis" aria-hidden="true"><span /><span className="pm-lane">{ticks.map(h => <span key={h} style={{ left: pos(h) }}>{hourLabel(((h % 24) + 24) % 24)}</span>)}</span><span /></div>
       </div>
+      <ul className="pm-key" aria-label="What the bars mean">
+        <li><span className="pm-key-bar" aria-hidden="true"><span className="pm-session" /></span><span><b>On office Wi-Fi</b>Counts as together</span></li>
+        <li><span className="pm-key-bar" aria-hidden="true"><span className="pm-session is-away" /></span><span><b>Not on office Wi-Fi, or not recorded</b>Hours count, but not as together</span></li>
+        <li><span className="pm-key-bar" aria-hidden="true"><span className="pm-session is-meeting" /></span><span><b>Meeting</b>Counts as together</span></li>
+        <li><span className="pm-key-bar" aria-hidden="true"><span className="pm-seg" style={{ '--n': 0.5 }}>2</span></span><span><b>Together</b>The number is how many partners</span></li>
+      </ul>
     </div>
   );
 }

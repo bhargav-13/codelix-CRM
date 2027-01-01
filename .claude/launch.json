@@ -6,6 +6,18 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 5173
+    },
+    {
+      "name": "codelix-test",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "--mode", "pnltest", "--port", "5174", "--strictPort"],
+      "port": 5174
+    },
+    {
+      "name": "codelix-mobile-web",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-Command", "Set-Location C:\\Users\\bharg\\IdeaProjects\\codelix-mobile; $env:EXPO_PUBLIC_API_URL='http://localhost:8082'; $env:EXPO_PUBLIC_WEB_URL='http://localhost:5174'; $env:CI='1'; npx expo start --web --port 8083"],
+      "port": 8083
     }
   ]
 }
