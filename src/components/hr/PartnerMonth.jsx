@@ -186,8 +186,8 @@ export function DayTimeline({ data, days, date, min, max, onDate, colors, now })
   const at = v => (new Date(v).getTime() - start) / HOUR;       // hours after that day's midnight
   const rows = data.partners.map(p => {
     const day = days.find(d => d.date === date && String(d.userId) === String(p.userId));
-    const bars = (day?.sessions || []).filter(s => !s.missingOut).map(s => ({ id: s.id, a: at(s.punchIn), b: s.punchOut ? at(s.punchOut) : at(now), open: !s.punchOut, away: s.officeWifi === false,
-      text: [`${fmtTime(s.punchIn)} – ${s.punchOut ? fmtTime(s.punchOut) : 'now'}`, partnerMinusText(s), s.officeWifi === false && 'not on office Wi-Fi'].filter(Boolean).join(', ') }));
+    const bars = (day?.sessions || []).filter(s => !s.missingOut).map(s => ({ id: s.id, a: at(s.punchIn), b: s.punchOut ? at(s.punchOut) : at(now), open: !s.punchOut, away: s.officeWifi !== true,
+      text: [`${fmtTime(s.punchIn)} – ${s.punchOut ? fmtTime(s.punchOut) : 'now'}`, partnerMinusText(s), s.officeWifi !== true && (s.officeWifi === false ? 'not on office Wi-Fi' : 'office Wi-Fi not recorded')].filter(Boolean).join(', ') }));
     const meets = (day?.meetings || []).map(m => ({ id: m.id, a: at(m.startsAt), b: at(m.endsAt), meeting: true, text: `${m.title}, ${fmtTime(m.startsAt)} – ${fmtTime(m.endsAt)}` }));
     return { p, bars: [...bars, ...meets], minutes: day?.workedMinutes || 0, missing: (day?.sessions || []).filter(s => s.missingOut) };
   });
@@ -215,7 +215,7 @@ export function DayTimeline({ data, days, date, min, max, onDate, colors, now })
         </div>
         <p className="hr-note">{some ? `${everyone ? `All ${data.partners.length} together ${fmtHours(everyone)}. ` : ''}Two or more together ${fmtHours(some)}.` : bars.length ? 'Nobody was together at the office this day.' : 'Nobody was in this day.'}</p>
       </div>
-      {bars.some(b => b.away) && <p className="hr-note pm-away-note">Striped: not on the office Wi-Fi, so not counted as together.</p>}
+      {bars.some(b => b.away) && <p className="hr-note pm-away-note">Striped: not on the office Wi-Fi, or from before it was recorded, so not counted as together.</p>}
       <div className="pm-chart">
         {rows.map(r => (
           <div key={r.p.userId} className="pm-row">

@@ -57,7 +57,7 @@ export const attendanceAPI = {
 //                    punchOut (last out, missing while in), workedMinutes, sessions: [PartnerSession],
 //                    meetings: [{ id, title, startsAt, endsAt, minutes, addedMinutes, names }] }
 // PartnerSession = { id, userId, date, punchIn, punchOut, minutes (after minusMinutes), missingOut (forgot to punch out: counts for nothing), editedBy, note,
-//                    minusMinutes, minusReason (taken off at punch out), officeWifi (false: not at the office, so never "together"; missing: not known) }
+//                    minusMinutes, minusReason (taken off at punch out), officeWifi (only true counts as "together"; missing: not recorded) }
 export const partnerAttendanceAPI = {
   today: () => http.get('/partner-attendance/today'),
   // in when nothing is open, out when a session is open; proof = signPunch() from the partner's own laptop, plus { minusMinutes, minusReason } at punch out
